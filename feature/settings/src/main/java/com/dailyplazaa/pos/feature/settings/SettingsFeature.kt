@@ -1,0 +1,614 @@
+package com.dailyplazaa.pos.feature.settings
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.dailyplazaa.pos.core.designsystem.R as DesignR
+import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
+import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
+import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
+import com.dailyplazaa.pos.core.domain.model.AppSettingsState
+import com.dailyplazaa.pos.core.domain.model.FinancialSummary
+import com.dailyplazaa.pos.core.domain.model.TableRowCounts
+import com.dailyplazaa.pos.core.domain.ports.CrashReporterPort
+import com.dailyplazaa.pos.core.domain.ports.PosRepositoryPort
+import com.dailyplazaa.pos.core.domain.ports.ShareExportPort
+import com.dailyplazaa.pos.core.domain.usecase.WipeAllDataUseCase
+import com.dailyplazaa.pos.core.platform.locale.LocaleHelper
+import com.dailyplazaa.pos.core.platform.permissions.PosPermission
+import com.dailyplazaa.pos.core.platform.permissions.PosPermissionManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class SettingsUiState(
+    val settings: AppSettingsState = AppSettingsState(),
+    val summary: FinancialSummary = FinancialSummary(),
+    val counts: TableRowCounts = TableRowCounts(),
+)
+
+sealed interface SettingsEffect {
+    data object DemoDbReset : SettingsEffect
+    data object DataWiped : SettingsEffect
+    data class LanguageChanged(val languageCode: String) : SettingsEffect
+}
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val repository: PosRepositoryPort,
+    private val crashReporter: CrashReporterPort,
+    private val shareExport: ShareExportPort,
+) : ViewModel() {
+
+    private val wipeAllData = WipeAllDataUseCase(repository)
+
+    private val _uiState = MutableStateFlow(SettingsUiState())
+    val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    private val _effects = MutableSharedFlow<SettingsEffect>(extraBufferCapacity = 4)
+    val effects: SharedFlow<SettingsEffect> = _effects.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            combine(
+                repository.observeSettings(),
+                repository.observeFinancialSummary(System.currentTimeMillis()),
+                repository.observeTableRowCounts(),
+            ) { settings, summary, counts ->
+                crashReporter.setEnabled(settings.crashDiagnosticsEnabled)
+                SettingsUiState(settings, summary, counts)
+            }.collect { _uiState.value = it }
+        }
+    }
+
+    fun setUnblockPct(pct: Int) {
+        viewModelScope.launch { repository.setSetting("min_unblock_pct", pct.toString()) }
+    }
+
+    fun setIncludeSmsLink(enabled: Boolean) {
+        viewModelScope.launch { repository.setSetting("include_sms_link", enabled.toString()) }
+    }
+
+    fun setCrashDiagnostics(enabled: Boolean) {
+        crashReporter.setEnabled(enabled)
+        viewModelScope.launch { repository.setSetting("crash_diagnostics_enabled", enabled.toString()) }
+    }
+
+    fun setLanguage(languageCode: String) {
+        val code = if (languageCode == LocaleHelper.LANG_HINDI) LocaleHelper.LANG_HINDI else LocaleHelper.LANG_ENGLISH
+        crashReporter.setCustomKey("language", code)
+        viewModelScope.launch {
+            repository.setSetting("language_code", code)
+            _effects.emit(SettingsEffect.LanguageChanged(code))
+        }
+    }
+
+    fun resetDemoDatabase() {
+        viewModelScope.launch {
+            repository.resetDemoDatabase()
+            _effects.emit(SettingsEffect.DemoDbReset)
+        }
+    }
+
+    fun wipeAll() {
+        viewModelScope.launch {
+            wipeAllData()
+            _effects.emit(SettingsEffect.DataWiped)
+        }
+    }
+
+    fun openSupportEmail() {
+        shareExport.openEmailSupport("support@dailyplaza.in", "Daily Plazaa POS Support")
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    state: SettingsUiState,
+    onSetLanguage: (String) -> Unit,
+    onSetUnblockPct: (Int) -> Unit,
+    onSetIncludeSmsLink: (Boolean) -> Unit,
+    onSetCrashDiagnostics: (Boolean) -> Unit,
+    onRequestPermission: (PosPermission) -> Unit,
+    onResetDemoDb: () -> Unit,
+    onWipeAll: () -> Unit,
+    onOpenSupport: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val ext = MaterialTheme.extendedColors
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showTermsDialog by remember { mutableStateOf(false) }
+    var showWipeConfirm by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .testTag(PosTestTags.SETTINGS_SCREEN),
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Card 1 — 4 Real Runtime Permissions + Internet info row
+        item {
+            Surface(
+                shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(DesignR.string.settings_permissions_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Surface(
+                            onClick = {
+                                PosPermissionManager.resetAllTracking(context)
+                                PosPermissionManager.openAppSettings(context)
+                            },
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                Text(
+                                    text = stringResource(DesignR.string.reset_all),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+
+                    PosPermission.entries.forEach { perm ->
+                        val granted = PosPermissionManager.isGranted(context, perm)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(DailyPlazaRadii.xl))
+                                    .background(if (granted) ext.successContainer else MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = perm.icon,
+                                    contentDescription = null,
+                                    tint = if (granted) ext.successDark else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(perm.titleRes),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                )
+                                Text(
+                                    text = stringResource(perm.reasonRes),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = granted,
+                                onCheckedChange = {
+                                    if (!granted) onRequestPermission(perm) else PosPermissionManager.openAppSettings(context)
+                                },
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(DailyPlazaRadii.xl))
+                                .background(ext.infoContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.Wifi, contentDescription = null, tint = ext.info, modifier = Modifier.size(18.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(DesignR.string.perm_internet_title), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold))
+                            Text(stringResource(DesignR.string.perm_internet_reason), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Card 2 — Preferences
+        item {
+            Surface(
+                shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(DesignR.string.settings_preferences_title), style = MaterialTheme.typography.titleMedium)
+
+                    // App Language Switcher (English / हिंदी)
+                    val activeLang = remember(state.settings.languageCode) {
+                        LocaleHelper.getSavedLanguage(context)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(DesignR.string.settings_language_title), style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(DesignR.string.settings_language_desc), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                Triple(LocaleHelper.LANG_ENGLISH, DesignR.string.lang_english, PosTestTags.SETTINGS_LANG_EN),
+                                Triple(LocaleHelper.LANG_HINDI, DesignR.string.lang_hindi, PosTestTags.SETTINGS_LANG_HI),
+                            ).forEach { (code, labelRes, tag) ->
+                                val selected = activeLang == code
+                                Surface(
+                                    onClick = { if (!selected) onSetLanguage(code) },
+                                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .testTag(tag),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(DesignR.string.settings_unblock_limit), style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(DesignR.string.settings_unblock_desc), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(20, 30, 50, 75, 100).forEach { pct ->
+                                val active = state.settings.minUnblockPct == pct
+                                Surface(
+                                    onClick = { onSetUnblockPct(pct) },
+                                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 44.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("$pct%", style = MaterialTheme.typography.labelMedium, color = if (active) Color.White else MaterialTheme.colorScheme.onSurface)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ToggleRow(
+                        title = stringResource(DesignR.string.settings_sms_link),
+                        subtitle = stringResource(DesignR.string.settings_sms_link_desc),
+                        checked = state.settings.includeSmsLink,
+                        onCheckedChange = onSetIncludeSmsLink,
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ToggleRow(
+                        title = stringResource(DesignR.string.settings_crash_diag),
+                        subtitle = stringResource(DesignR.string.settings_crash_diag_desc),
+                        checked = state.settings.crashDiagnosticsEnabled,
+                        onCheckedChange = onSetCrashDiagnostics,
+                    )
+                }
+            }
+        }
+
+        // Card 3 — Debug-Only Live Data Summary Card (hidden in Release Play Store builds)
+        if (BuildConfig.DEBUG) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+                    color = MaterialTheme.colorScheme.inverseSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(DesignR.string.settings_data_summary), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold), color = Color.White)
+                            Surface(
+                                onClick = onResetDemoDb,
+                                shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.25f),
+                                modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                    Text(stringResource(DesignR.string.settings_db_reset), style = MaterialTheme.typography.labelMedium, color = ext.errorBorderStrong)
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DebugMetric(stringResource(DesignR.string.settings_cash_in_hand), "₹${state.summary.cashInHand}", ext.successLight, Modifier.weight(1f))
+                            DebugMetric(stringResource(DesignR.string.settings_upi_received), "₹${state.summary.upiReceived}", ext.primaryBorder, Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DebugMetric(stringResource(DesignR.string.settings_total_orders), "${state.summary.totalOrders} (₹${state.summary.totalOrderValue})", Color.White, Modifier.weight(1f))
+                            DebugMetric(stringResource(DesignR.string.settings_pending_overdue), "${state.summary.pendingOrders}/${state.summary.overdueOrders} (₹${state.summary.pendingValue})", ext.errorBorderStrong, Modifier.weight(1f))
+                        }
+
+                        val c = state.counts
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("shops: ${c.shops}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                                Text("catalog_items: ${c.catalogItems}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                                Text("customers: ${c.customers}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                                Text("bills: ${c.bills}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                                Text("bill_items: ${c.billItems}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("payment_txns: ${c.paymentTransactions}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                                Text("reminder_logs: ${c.reminderLogs}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                                Text("bill_returns: ${c.billReturns}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                                Text("app_settings: ${c.appSettings}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Card 4 — Legal, Privacy & Support
+        item {
+            Surface(
+                shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(stringResource(DesignR.string.settings_legal_title), style = MaterialTheme.typography.titleMedium)
+                        Text("v1.0.0", style = MaterialTheme.typography.labelMedium, color = ext.onSurfaceMuted)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    LegalRow(Icons.Outlined.Shield, stringResource(DesignR.string.settings_privacy_policy)) { showPrivacyDialog = true }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    LegalRow(Icons.Outlined.Description, stringResource(DesignR.string.settings_terms_of_use)) { showTermsDialog = true }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    LegalRow(Icons.Outlined.Email, stringResource(DesignR.string.settings_support_label), onClick = onOpenSupport)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    LegalRow(
+                        icon = Icons.Outlined.DeleteOutline,
+                        title = stringResource(DesignR.string.settings_wipe_all),
+                        tint = ext.errorDark,
+                        modifier = Modifier.testTag(PosTestTags.SETTINGS_WIPE_BTN),
+                    ) { showWipeConfirm = true }
+                }
+            }
+        }
+    }
+
+    if (showPrivacyDialog) {
+        PosModalBottomSheet(onDismissRequest = { showPrivacyDialog = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(DesignR.string.settings_privacy_policy), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(DesignR.string.privacy_policy_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(
+                    onClick = { showPrivacyDialog = false },
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) { Text(stringResource(DesignR.string.close)) }
+            }
+        }
+    }
+    if (showTermsDialog) {
+        PosModalBottomSheet(onDismissRequest = { showTermsDialog = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(DesignR.string.settings_terms_of_use), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(DesignR.string.terms_of_use_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(
+                    onClick = { showTermsDialog = false },
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) { Text(stringResource(DesignR.string.close)) }
+            }
+        }
+    }
+    if (showWipeConfirm) {
+        Dialog(
+            onDismissRequest = { showWipeConfirm = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Card(
+                shape = RoundedCornerShape(DailyPlazaRadii.sheetTop),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(stringResource(DesignR.string.wipe_confirm_title), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(DesignR.string.wipe_confirm_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = { showWipeConfirm = false },
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp),
+                        ) { Text(stringResource(DesignR.string.cancel), style = MaterialTheme.typography.labelLarge) }
+                        Button(
+                            onClick = {
+                                showWipeConfirm = false
+                                onWipeAll()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp),
+                        ) { Text(stringResource(DesignR.string.wipe_confirm_cta), style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge)
+            Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun DebugMetric(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+        color = MaterialTheme.extendedColors.inverseSurfaceElevated,
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+            Text(value, style = MaterialTheme.typography.titleMedium, color = valueColor)
+        }
+    }
+}
+
+@Composable
+private fun LegalRow(
+    icon: ImageVector,
+    title: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(title, style = MaterialTheme.typography.labelLarge, color = tint)
+    }
+}

@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">डेली प्लाज़ा POS</string>
+    <string name="default_shop_name">मेरी दुकान</string>
+    <string name="register_shop">दुकान रजिस्टर करें</string>
+    <string name="ledger">हिसाब</string>
+    <string name="due_remind_count">%1$d रिमाइंड</string>
+    <string name="tab_bill">बिल</string>
+    <string name="tab_bill_book">बिल बुक</string>
+    <string name="tab_settings">सेटिंग्स</string>
+    <string name="speak">बोलें</string>
+    <string name="open_shop_profile">दुकान प्रोफ़ाइल खोलें</string>
+    <string name="close">बंद करें</string>
+    <string name="cancel">रद्द करें</string>
+    <string name="save">सेव करें</string>
+    <string name="done">हो गया</string>
+    <string name="add">जोड़ें</string>
+    <string name="edit">बदलें</string>
+    <string name="delete">मिटाएँ</string>
+    <string name="view_action">देखें</string>
+    <string name="settings_action">सेटिंग्स</string>
+    <string name="undo_action">पूर्ववत</string>
+    <string name="not_now">अभी नहीं</string>
+    <string name="continue_action">जारी रखें</string>
+    <string name="confirm">पक्का करें</string>
+    <string name="reset_all">सभी रीसेट</string>
+    <string name="general_item">सामान्य आइटम</string>
+
+    <!-- Billing Smart Search -->
+    <string name="search_placeholder">आइटम खोजें, ₹ अमाउंट डालें या स्कैन करें</string>
+    <string name="search_mode_1">आइटम का नाम खोजें (जैसे बल्ब)...</string>
+    <string name="search_mode_2">₹150 अमाउंट से सीधे जोड़ें...</string>
+    <string name="search_mode_3">रेट से खोजें (जैसे 80)...</string>
+    <string name="search_mode_4">बारकोड स्कैन करें...</string>
+    <string name="search_mode_5">सामान्य आइटम की कीमत डालें...</string>
+    <string name="search_mode_6">स्विच, टेप या लाइट खोजें...</string>
+    <string name="add_amount_chip">₹%1$d +</string>
+    <string name="scan_barcode">बारकोड स्कैन करें</string>
+
+    <!-- Billing Cart -->
+    <string name="bill_items_count">बिल आइटम्स (%1$d)</string>
+    <string name="newest_on_top">नया सबसे ऊपर ↑</string>
+    <string name="badge_new">नया</string>
+    <string name="empty_cart_title">नया बिल शुरू करें</string>
+    <string name="empty_cart_subtitle">ऊपर आइटम चुनें, ₹ अमाउंट लिखें, स्कैन करें या बोलें</string>
+    <string name="action_scan">स्कैन करें</string>
+    <string name="action_speak_ai">बोलकर AI से लिखें</string>
+    <string name="rename_item_title">आइटम का नाम बदलें</string>
+    <string name="rename_item_hint">आइटम का नाम लिखें</string>
+    <string name="total_pieces">कुल %1$d पीस</string>
+    <string name="saved_amount">बचत ₹%1$d</string>
+    <string name="add_discount">+ छूट</string>
+    <string name="discount_applied">-₹%1$d</string>
+    <string name="customer">ग्राहक</string>
+
+    <!-- Payment Modes -->
+    <string name="pay_cash">नकद</string>
+    <string name="pay_upi">यूपीआई</string>
+    <string name="pay_credit">उधार</string>
+    <string name="pay_split">बाँटकर</string>
+    <string name="bill_saved_toast">बिल #%1$d सेव हुआ (₹%2$d)</string>
+    <string name="item_scanned_toast">✓ स्कैन: %1$s (₹%2$d)</string>
+    <string name="barcode_not_found_toast">बारकोड %1$s कैटलॉग में नहीं मिला</string>
+    <string name="select_customer_for_credit">उधार बिल के लिए ग्राहक चुनें</string>
+
+    <!-- Barcode Scanner Sheet -->
+    <string name="scanner_title">कैमरा बारकोड स्कैनर</string>
+    <string name="scanner_subtitle">CameraX + ML Kit • बारकोड फ्रेम में लाएँ</string>
+    <string name="scanner_manual_hint">बारकोड नंबर लिखें</string>
+    <string name="scanner_torch">फ्लैश चालू/बंद</string>
+    <string name="scanner_permission_needed">बारकोड स्कैन करने के लिए कैमरे की अनुमति ज़रूरी है।</string>
+    <string name="scanner_camera_error">कैमरा शुरू नहीं हो सका: %1$s</string>
+
+    <!-- Discount Sheet -->
+    <string name="discount_sheet_title">छूट जोड़ें</string>
+    <string name="discount_amount_label">छूट ₹</string>
+    <string name="final_total_label">फ़ाइनल टोटल ₹</string>
+    <string name="discount_round_off">राउंड-ऑफ़</string>
+    <string name="discount_prorata_title">हर आइटम पर छूट</string>
+    <string name="apply_discount">छूट लागू करें</string>
+
+    <!-- Customer Picker Sheet -->
+    <string name="customer_picker_title">ग्राहक चुनें</string>
+    <string name="customer_search_hint">नाम या मोबाइल खोजें...</string>
+    <string name="add_new_customer">+ नया</string>
+    <string name="customer_name_hint">ग्राहक का नाम</string>
+    <string name="customer_phone_hint">10-अंकों का मोबाइल नंबर</string>
+    <string name="customer_phone_required_udhaar">उधार के लिए 10-अंकों का मोबाइल ज़रूरी है</string>
+    <string name="customer_role_regular">नियमित</string>
+    <string name="customer_role_electrician">इलेक्ट्रीशियन</string>
+    <string name="customer_role_contractor">ठेकेदार</string>
+    <string name="customer_age_adult">वयस्क</string>
+    <string name="customer_age_senior">वरिष्ठ</string>
+    <string name="customer_age_youth">युवा</string>
+    <string name="customer_blocked_badge">ब्लॉक (%1$d रिमाइंडर)</string>
+    <string name="clear_customer">ग्राहक हटाएँ</string>
+
+    <!-- Split Payment Sheet -->
+    <string name="split_sheet_title">बाँटकर भुगतान</string>
+    <string name="split_paid_now">अभी मिला</string>
+    <string name="split_remaining">बाकी रकम</string>
+    <string name="split_due_days">%1$d दिन</string>
+    <string name="split_due_label">देय तिथि</string>
+    <string name="split_save_bill">स्प्लिट बिल सेव करें</string>
+    <string name="split_customer_required">बाकी उधार के लिए ग्राहक चुनें</string>
+
+    <!-- Voice AI Sheet -->
+    <string name="voice_sheet_title">वॉइस सहायक</string>
+    <string name="voice_context_pill">स्क्रीन: %1$s</string>
+    <string name="voice_context_billing">बिलिंग</string>
+    <string name="voice_context_billbook">बिल बुक</string>
+    <string name="voice_context_settings">सेटिंग्स</string>
+    <string name="voice_context_shop">दुकान प्रोफ़ाइल</string>
+    <string name="voice_listening">सुन रहा हूँ... अपना आदेश बोलें</string>
+    <string name="voice_tap_to_speak">बोलने के लिए माइक दबाएँ या नीचे लिखें</string>
+    <string name="voice_manual_hint">आदेश लिखें (जैसे 2 LED Bulb)</string>
+    <string name="voice_quick_commands">त्वरित कमांड</string>
+
+    <!-- Bill Book -->
+    <string name="filter_all">सभी (%1$d)</string>
+    <string name="filter_credit">उधार (%1$d)</string>
+    <string name="filter_cash">नकद (%1$d)</string>
+    <string name="filter_upi">यूपीआई (%1$d)</string>
+    <string name="empty_bills_title">कोई बिल नहीं मिला</string>
+    <string name="empty_bills_subtitle">बनाए गए बिल यहाँ दिखाई देंगे</string>
+    <string name="walk_in_customer">सामान्य ग्राहक</string>
+    <string name="bill_status_cancelled">रद्द</string>
+    <string name="due_overdue_days">🔔 %1$d दिन ओवरड्यू</string>
+    <string name="due_in_days">⏳ %1$d दिन बाकी</string>
+    <string name="due_today">⏳ आज देय</string>
+    <string name="remaining_due">बाकी ₹%1$d</string>
+    <string name="reminders_sent">🔔 रिमाइंडर भेजे: %1$d/10</string>
+    <string name="reminders_blocked">🚫 %1$d रिमाइंडर • अस्थायी ब्लॉक</string>
+    <string name="blocked_banner_desc">10 रिमाइंडर पूरे हुए। नया उधार खोलने के लिए कम से कम %1$d%% भुगतान दर्ज करें।</string>
+    <string name="mark_paid">✓ ₹ भुगतान मिला</string>
+    <string name="action_call">कॉल</string>
+    <string name="action_whatsapp">WhatsApp</string>
+    <string name="action_sms">SMS</string>
+    <string name="action_share">शेयर</string>
+    <string name="action_return">वापसी</string>
+    <string name="action_void">रद्द करें</string>
+    <string name="returned_qty_badge">वापस %1$d</string>
+    <string name="bill_discount_line">छूट</string>
+    <string name="bill_returned_line">वापसी</string>
+    <string name="reminder_message_template">नमस्ते %1$s जी, %4$s पर आपका बिल #%2$d का ₹%3$d बकाया है। कृपया भुगतान करने की कृपा करें। धन्यवाद!</string>
+    <string name="share_bill_template">बिल #%1$d • %2$s\nआइटम्स:\n%3$s\nकुल: ₹%4$d (%5$s)</string>
+    <string name="no_phone_available">इस ग्राहक का मोबाइल नंबर सेव नहीं है</string>
+    <string name="app_not_available">आवश्यक ऐप इस फ़ोन में उपलब्ध नहीं है</string>
+
+    <!-- Settle Due Dialog -->
+    <string name="settle_due_title">उधार भुगतान दर्ज करें</string>
+    <string name="settle_amount_hint">प्राप्त राशि (₹)</string>
+    <string name="settle_full">पूरा</string>
+    <string name="settle_unblock_ok">✓ ग्राहक का उधार अनब्लॉक होगा (न्यूनतम ₹%1$d)</string>
+    <string name="settle_unblock_needed">अनब्लॉक के लिए कम से कम ₹%1$d (%2$d%%) दर्ज करें</string>
+    <string name="settle_confirm">भुगतान पक्का करें</string>
+    <string name="due_settled_toast">₹%1$d भुगतान दर्ज हुआ</string>
+
+    <!-- Void Confirm Dialog -->
+    <string name="void_confirm_title">बिल #%1$d रद्द करें?</string>
+    <string name="void_confirm_body">यह बिल सुरक्षित रूप से रद्द चिह्नित होगा और कुल बिक्री से हटेगा। डेटा कभी हटाया नहीं जाता।</string>
+    <string name="void_confirm_cta">रद्द पक्का करें</string>
+    <string name="bill_voided_toast">बिल #%1$d रद्द किया गया</string>
+
+    <!-- Return Sheet -->
+    <string name="return_sheet_title">आइटम वापसी दर्ज करें</string>
+    <string name="return_refund_mode">वापसी का तरीका</string>
+    <string name="return_mode_udhaar">उधार घटाएँ</string>
+    <string name="return_confirm_cta">वापसी सेव करें (₹%1$d)</string>
+
+    <!-- Hisaab Ledger Sheet -->
+    <string name="hisaab_title">आज का हिसाब</string>
+    <string name="hisaab_uncatalogued_title">%1$d नए आइटम बिके</string>
+    <string name="hisaab_uncatalogued_desc">1-टैप बिलिंग के लिए इन्हें कैटलॉग में सेव करें</string>
+    <string name="hisaab_save_one_tap">1-टैप के लिए सेव करें</string>
+    <string name="hisaab_today_sale">आज की बिक्री</string>
+    <string name="hisaab_today_credit">आज उधार</string>
+    <string name="hisaab_pending_udhaar">बकाया उधार</string>
+    <string name="hisaab_today_label">आज</string>
+    <string name="hisaab_older_label">पुराना</string>
+    <string name="hisaab_remind_overdue">ओवरड्यू ग्राहक को रिमाइंडर करें</string>
+
+    <!-- Shop Profile -->
+    <string name="shop_edit">बदलें</string>
+    <string name="shop_verified">सत्यापित</string>
+    <string name="shop_verified_banner">सत्यापित बैनर</string>
+    <string name="shop_update_photo">फ़ोटो बदलें</string>
+    <string name="shop_category_default">इलेक्ट्रिकल व हार्डवेयर</string>
+    <string name="shop_bill_header">बिल हेडर: ★ %1$s (%2$s)</string>
+    <string name="shop_items_count">%1$d आइटम</string>
+    <string name="shop_business_summary">व्यापार सारांश</string>
+    <string name="shop_all_time_label">शुरू से अब तक</string>
+    <string name="shop_today">आज</string>
+    <string name="shop_this_month">इस माह</string>
+    <string name="shop_all_time">कुल बिक्री</string>
+    <string name="shop_orders_count">%1$d ऑर्डर</string>
+    <string name="shop_month_cost">माह की खरीद लागत</string>
+    <string name="shop_total_cost">कुल खरीद लागत</string>
+    <string name="shop_total_pending_udhaar">कुल बकाया उधार</string>
+    <string name="shop_catalog_title">📦 दुकान कैटलॉग और नए आइटम</string>
+    <string name="shop_catalog_desc">अक्सर बिकने वाले आइटम कैटलॉग में सेव करें ताकि 1-टैप बिलिंग और सही मुनाफ़ा दिखे।</string>
+    <string name="shop_catalog_new_pill">%1$d नए</string>
+    <string name="shop_catalog_synced_pill">अपडेट है</string>
+    <string name="shop_save_new_items">नए आइटम कैटलॉग में सेव करें (%1$d) →</string>
+    <string name="shop_view_update_catalog">कैटलॉग देखें / अपडेट करें →</string>
+    <string name="shop_profit_exact">सटीक मुनाफ़ा</string>
+    <string name="shop_profit_partial">आंशिक सटीक मुनाफ़ा</string>
+    <string name="shop_profit_approx">अनुमानित मुनाफ़ा</string>
+    <string name="shop_margin_badge">~%1$d%% • %2$d/%3$d सेट</string>
+    <string name="shop_month_profit">इस माह का मुनाफ़ा</string>
+    <string name="shop_total_profit">कुल मुनाफ़ा</string>
+    <string name="shop_missing_rates">%1$d आइटम की खरीद रेट बाकी</string>
+    <string name="shop_all_rates_set">सभी आइटम की खरीद रेट सेट है</string>
+    <string name="shop_add_remaining_rates">बाकी %1$d जोड़ें</string>
+    <string name="shop_edit_purchase_rates">खरीद रेट डालें</string>
+    <string name="shop_top_selling">सबसे ज़्यादा बिकने वाले आइटम</string>
+    <string name="shop_collection_rate">वसूली दर (Collection Rate)</string>
+    <string name="shop_avg_bill">औसत बिल</string>
+    <string name="shop_total_disc">कुल छूट दी</string>
+    <string name="shop_register_title">दुकान रजिस्टर करें</string>
+    <string name="shop_edit_request_title">दुकान जानकारी अपडेट अनुरोध</string>
+    <string name="shop_register_benefits_title">दुकान रजिस्टर क्यों करें?</string>
+    <string name="shop_register_benefit_1">• हर बिल पर दुकान का नाम व सत्यापित बैज</string>
+    <string name="shop_register_benefit_2">• पिनकोड, शहर व कॉलोनी अपने-आप भरें</string>
+    <string name="shop_register_benefit_3">• मासिक बिक्री और मुनाफ़ा रिपोर्ट</string>
+    <string name="shop_edit_approval_banner">⏳ बदलाव सत्यापन के बाद अपडेट किए जाएँगे।</string>
+    <string name="shop_name_label">दुकान का नाम</string>
+    <string name="shop_name_hint">जैसे शर्मा इलेक्ट्रिकल्स</string>
+    <string name="shop_photo_capture_cta">📸 दुकान के बाहर की फोटो लें</string>
+    <string name="shop_photo_retake">फिर लें</string>
+    <string name="shop_photo_saved_toast">✓ दुकान फोटो सेव हुई</string>
+    <string name="shop_phone_label">मोबाइल नंबर</string>
+    <string name="shop_phone_hint">10-अंकों का मोबाइल नंबर</string>
+    <string name="shop_location_autofill">📍 लोकेशन से पिनकोड व शहर अपने-आप भरें</string>
+    <string name="shop_address_label">कॉलोनी / गली / लैंडमार्क</string>
+    <string name="shop_address_hint">जैसे मेन मार्केट, बस स्टैंड के पास</string>
+    <string name="shop_change_location">बदलें</string>
+    <string name="shop_submit_register">दुकान रजिस्टर करें</string>
+    <string name="shop_submit_edit">अपडेट अनुरोध भेजें</string>
+    <string name="shop_registered_toast">✓ दुकान रजिस्टर हो गई</string>
+    <string name="catalog_tab_new">नए / सामान्य बिके (%1$d)</string>
+    <string name="catalog_tab_mine">मेरा कैटलॉग (%1$d)</string>
+    <string name="catalog_add_item">+ कैटलॉग में जोड़ें</string>
+    <string name="catalog_item_name">आइटम का नाम</string>
+    <string name="catalog_item_variant">वैरिएंट (वैकल्पिक)</string>
+    <string name="catalog_item_mrp">MRP (₹)</string>
+    <string name="catalog_item_rate">बिक्री रेट (₹)</string>
+    <string name="catalog_item_buy_rate">खरीद रेट (₹)</string>
+    <string name="catalog_item_barcode">बारकोड (वैकल्पिक)</string>
+    <string name="purchase_rates_title">खरीद रेट</string>
+    <string name="purchase_rates_sell">बिक्री: ₹%1$d</string>
+    <string name="purchase_rates_margin">मार्जिन: %1$d%%</string>
+
+    <!-- Settings -->
+    <string name="settings_permissions_title">अनुमतियाँ</string>
+    <string name="perm_camera_title">कैमरे की अनुमति</string>
+    <string name="perm_camera_reason">बारकोड स्कैन और दुकान/प्रोडक्ट फोटो</string>
+    <string name="perm_camera_bullet_1">प्रोडक्ट बारकोड सीधे बिल में स्कैन करें</string>
+    <string name="perm_camera_bullet_2">दुकान और आइटम की साफ़ फोटो खींचें</string>
+    <string name="perm_mic_title">माइक की अनुमति</string>
+    <string name="perm_mic_reason">बोलकर बिलिंग और वॉइस सर्च</string>
+    <string name="perm_mic_bullet_1">आइटम का नाम और मात्रा बोलकर जोड़ें</string>
+    <string name="perm_mic_bullet_2">बिल बुक में तुरंत बोलकर खोजें</string>
+    <string name="perm_location_title">लोकेशन की अनुमति</string>
+    <string name="perm_location_reason">बिल के लिए पिनकोड, शहर व राज्य भरें</string>
+    <string name="perm_location_bullet_1">दुकान का शहर, राज्य व पिनकोड अपने-आप भरें</string>
+    <string name="perm_location_bullet_2">शेयर बिल पर सही दुकान पता दिखाएँ</string>
+    <string name="perm_notif_title">सूचनाएँ</string>
+    <string name="perm_notif_reason">उधार रिमाइंडर और शाम का हिसाब अलर्ट</string>
+    <string name="perm_notif_bullet_1">समय पर उधार देय तिथि रिमाइंडर पाएँ</string>
+    <string name="perm_notif_bullet_2">शाम को दैनिक हिसाब सारांश देखें</string>
+    <string name="perm_internet_title">इंटरनेट</string>
+    <string name="perm_internet_reason">ऐप अपडेट व क्रैश लॉग हेतु (बिलिंग 100% ऑफ़लाइन चलती है)</string>
+    <string name="perm_denied_snackbar">अनुमति छोड़ी गई। सेटिंग्स से कभी भी चालू करें।</string>
+    <string name="settings_preferences_title">प्राथमिकताएँ</string>
+    <string name="settings_unblock_limit">उधार अनब्लॉक सीमा</string>
+    <string name="settings_unblock_desc">उधार दोबारा खोलने के लिए आवश्यक न्यूनतम भुगतान प्रतिशत</string>
+    <string name="settings_sms_link">SMS में ऐप लिंक जोड़ें</string>
+    <string name="settings_sms_link_desc">रिमाइंडर संदेश में Daily Plazaa POS पंक्ति जोड़ें</string>
+    <string name="settings_crash_diag">क्रैश व ऐप स्वास्थ्य लॉग</string>
+    <string name="settings_crash_diag_desc">अनाम क्रैश लॉग — कोई बिल/ग्राहक डेटा नहीं</string>
+    <string name="settings_data_summary">डेटा सारांश (Debug)</string>
+    <string name="settings_db_reset">DB रीसेट</string>
+    <string name="settings_cash_in_hand">नकद हाथ में</string>
+    <string name="settings_upi_received">प्राप्त भुगतान (UPI)</string>
+    <string name="settings_total_orders">कुल ऑर्डर</string>
+    <string name="settings_pending_overdue">बकाया व ओवरड्यू</string>
+    <string name="settings_legal_title">गोपनीयता, नीतियाँ व सहायता</string>
+    <string name="settings_privacy_policy">गोपनीयता नीति</string>
+    <string name="settings_terms_of_use">उपयोग की शर्तें</string>
+    <string name="settings_support_label">सहायता (support@dailyplaza.in • Daily Plazaa POS)</string>
+    <string name="settings_wipe_all">सारा लोकल डेटा स्थायी रूप से मिटाएँ</string>
+    <string name="wipe_confirm_title">सारा लोकल डेटा मिटाएँ?</string>
+    <string name="wipe_confirm_body">इससे इस फ़ोन के सभी बिल, ग्राहक, कैटलॉग आइटम, भुगतान, रिमाइंडर और दुकान प्रोफ़ाइल स्थायी रूप से मिट जाएँगे। इसे वापस नहीं लाया जा सकता।</string>
+    <string name="wipe_confirm_cta">स्थायी रूप से मिटाएँ</string>
+    <string name="data_wiped_toast">सारा लोकल डेटा मिटा दिया गया</string>
+    <string name="privacy_policy_body">डेली प्लाज़ा POS आपका पूरा बिलिंग, कैटलॉग, ग्राहक और हिसाब डेटा 100% आपके फ़ोन की SQLite मेमोरी में सुरक्षित रखता है। हम आपका डेटा किसी तीसरे पक्ष को नहीं बेचते या साझा नहीं करते। क्रैश डायग्नोस्टिक्स चालू होने पर केवल अनाम तकनीकी लॉग भेजे जाते हैं (कभी भी ग्राहक नाम, मोबाइल या रुपये की रकम नहीं)। आप सेटिंग्स से कभी भी सारा डेटा मिटा सकते हैं।</string>
+    <string name="terms_of_use_body">डेली प्लाज़ा POS पीस-आधारित रिटेल बिलिंग और लोकल हिसाब प्रबंधन के लिए है। बिल के कुल, कर/GST नियम और बाहरी बैकअप की ज़िम्मेदारी दुकानदार की होगी।</string>
+    <string name="scanner_quick_add_title">नया बारकोड: %1$s</string>
+    <string name="scanner_quick_add_cta">सेव कर जोड़ें</string>
+    <string name="scanner_item_name_hint">आइटम का नाम</string>
+    <string name="scanner_item_price_hint">₹ रेट</string>
+    <string name="scanner_status_align">बारकोड फ्रेम के बीच में रखें</string>
+    <string name="scanner_status_scanned">स्कैन हुआ: %1$s</string>
+    <string name="customer_blocked_toast">%1$s अस्थायी ब्लॉक हैं — पहले बकाया भुगतान दर्ज करें</string>
+    <string name="return_recorded_toast">आइटम वापसी दर्ज हुई</string>
+    <string name="shop_saved_toast">दुकान जानकारी सेव हुई</string>
+    <string name="location_unavailable_toast">लोकेशन उपलब्ध नहीं — पता मैनुअल लिखें</string>
+    <string name="catalog_updated_toast">कैटलॉग अपडेट हुआ</string>
+    <string name="purchase_rates_saved_toast">खरीद रेट सेव हुए</string>
+    <string name="db_reset_toast">डेमो डेटाबेस रीसेट हुआ</string>
+    <string name="icon_picker_label">आइटम आइकन</string>
+    <string name="purchase_rate_invalid">खरीद रेट बिक्री रेट से ज़्यादा नहीं हो सकता</string>
+    <string name="voice_unavailable">वॉइस पहचान उपलब्ध नहीं — नीचे लिखें</string>
+    <string name="voice_transcript_placeholder">बोले गए शब्द यहाँ दिखेंगे...</string>
+    <string name="settings_language_title">ऐप की भाषा</string>
+    <string name="settings_language_desc">English और हिंदी के बीच बदलें</string>
+    <string name="lang_english">English</string>
+    <string name="lang_hindi">हिंदी</string>
+    <string name="return_max_qty">₹%1$d • अधिकतम %2$d</string>
+    <string name="photo_source_title">दुकान की फोटो बदलें</string>
+    <string name="photo_source_camera">कैमरे से फोटो लें</string>
+    <string name="photo_source_gallery">गैलरी से चुनें</string>
+    <string name="share_bill_chooser_title">बिल #%1$d</string>
+</resources>

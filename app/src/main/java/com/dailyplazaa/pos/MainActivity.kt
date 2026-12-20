@@ -1,0 +1,516 @@
+package com.dailyplazaa.pos
+
+import android.app.Activity
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.core.content.FileProvider
+import java.io.File
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.dailyplazaa.pos.core.platform.locale.LocaleHelper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dailyplazaa.pos.core.designsystem.R as DesignR
+import com.dailyplazaa.pos.core.designsystem.components.BottomNavBar
+import com.dailyplazaa.pos.core.designsystem.components.DraggableVoiceFab
+import com.dailyplazaa.pos.core.designsystem.components.PosSnackbarHost
+import com.dailyplazaa.pos.core.designsystem.components.PosTab
+import com.dailyplazaa.pos.core.designsystem.components.TopShopAppBar
+import com.dailyplazaa.pos.core.designsystem.components.showPosToast
+import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaTheme
+import com.dailyplazaa.pos.core.domain.model.AppRoute
+import com.dailyplazaa.pos.core.platform.permissions.PermissionPreRequestDialog
+import com.dailyplazaa.pos.core.platform.permissions.PosPermission
+import com.dailyplazaa.pos.core.platform.permissions.PosPermissionManager
+import com.dailyplazaa.pos.feature.billbook.BillBookEffect
+import com.dailyplazaa.pos.feature.billbook.BillBookIntent
+import com.dailyplazaa.pos.feature.billbook.BillBookScreen
+import com.dailyplazaa.pos.feature.billbook.BillBookViewModel
+import com.dailyplazaa.pos.feature.billbook.BillFilter
+import com.dailyplazaa.pos.feature.billing.BillingEffect
+import com.dailyplazaa.pos.feature.billing.BillingIntent
+import com.dailyplazaa.pos.feature.billing.BillingScreen
+import com.dailyplazaa.pos.feature.billing.BillingViewModel
+import com.dailyplazaa.pos.feature.billing.GlobalVoiceSheet
+import com.dailyplazaa.pos.feature.hisaab.HisaabSheet
+import com.dailyplazaa.pos.feature.hisaab.HisaabViewModel
+import com.dailyplazaa.pos.feature.settings.SettingsEffect
+import com.dailyplazaa.pos.feature.settings.SettingsScreen
+import com.dailyplazaa.pos.feature.settings.SettingsViewModel
+import com.dailyplazaa.pos.feature.shop.ShopEffect
+import com.dailyplazaa.pos.feature.shop.ShopIntent
+import com.dailyplazaa.pos.feature.shop.ShopProfileScreen
+import com.dailyplazaa.pos.feature.shop.ShopViewModel
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            DailyPlazaTheme {
+                DailyPlazaPosApp()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DailyPlazaPosApp() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val billingVm: BillingViewModel = hiltViewModel()
+    val billBookVm: BillBookViewModel = hiltViewModel()
+    val hisaabVm: HisaabViewModel = hiltViewModel()
+    val shopVm: ShopViewModel = hiltViewModel()
+    val settingsVm: SettingsViewModel = hiltViewModel()
+
+    val billingState by billingVm.uiState.collectAsStateWithLifecycle()
+    val billBookState by billBookVm.uiState.collectAsStateWithLifecycle()
+    val hisaabState by hisaabVm.uiState.collectAsStateWithLifecycle()
+    val shopState by shopVm.uiState.collectAsStateWithLifecycle()
+    val settingsState by settingsVm.uiState.collectAsStateWithLifecycle()
+
+    var currentRoute by rememberSaveable { mutableStateOf(AppRoute.BILLING) }
+    var selectedTab by rememberSaveable { mutableStateOf(PosTab.BILL) }
+    var showHisaabSheet by remember { mutableStateOf(false) }
+    var showVoiceSheet by remember { mutableStateOf(false) }
+    var showPhotoSourceSheet by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingPermission by remember { mutableStateOf<PosPermission?>(null) }
+    var pendingPermissionCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            shopVm.onIntent(ShopIntent.SavePhotoUri(uri.toString()))
+        }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (success && uri != null) {
+            shopVm.onIntent(ShopIntent.SavePhotoUri(uri.toString()))
+        }
+    }
+
+    val permSkippedMsg = context.getString(DesignR.string.perm_denied_snackbar)
+    val settingsLabel = context.getString(DesignR.string.settings_action)
+    val viewLabel = context.getString(DesignR.string.view_action)
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val perm = pendingPermission
+        if (perm != null) {
+            PosPermissionManager.recordResult(context, perm, granted)
+        }
+        val callback = pendingPermissionCallback
+        pendingPermission = null
+        pendingPermissionCallback = null
+        if (granted) {
+            callback?.invoke()
+        } else {
+            scope.launch {
+                val res = snackbarHostState.showSnackbar(
+                    message = permSkippedMsg,
+                    actionLabel = settingsLabel,
+                    duration = SnackbarDuration.Short,
+                )
+                if (res == SnackbarResult.ActionPerformed) {
+                    PosPermissionManager.openAppSettings(context)
+                }
+            }
+        }
+    }
+
+    fun requestPermissionFlow(permission: PosPermission, onGranted: () -> Unit) {
+        if (PosPermissionManager.isGranted(context, permission)) {
+            onGranted()
+        } else {
+            pendingPermission = permission
+            pendingPermissionCallback = onGranted
+        }
+    }
+
+    // Collect one-shot Effects
+    LaunchedEffect(Unit) {
+        billingVm.effects.collect { effect ->
+            when (effect) {
+                is BillingEffect.ShowBillSavedSnackbar -> {
+                    val res = snackbarHostState.showSnackbar(
+                        message = context.getString(DesignR.string.bill_saved_toast, effect.billNo, effect.total),
+                        actionLabel = viewLabel,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (res == SnackbarResult.ActionPerformed) {
+                        selectedTab = PosTab.BILL_BOOK
+                        currentRoute = AppRoute.BILL_BOOK
+                    }
+                }
+                is BillingEffect.ShowScannedToast -> {
+                    showPosToast(context, context.getString(DesignR.string.item_scanned_toast, effect.itemName, effect.rate))
+                }
+                is BillingEffect.ShowBarcodeNotFound -> {
+                    showPosToast(context, context.getString(DesignR.string.barcode_not_found_toast, effect.barcode))
+                }
+                is BillingEffect.ShowMessageToast -> showPosToast(context, effect.message)
+                is BillingEffect.ShowCustomerBlocked -> {
+                    showPosToast(context, context.getString(DesignR.string.customer_blocked_toast, effect.customerName))
+                }
+                BillingEffect.RequestNotificationPermissionForCredit -> {
+                    if (!PosPermissionManager.isGranted(context, PosPermission.NOTIFICATIONS) &&
+                        PosPermission.NOTIFICATIONS.manifestPermission != null
+                    ) {
+                        requestPermissionFlow(PosPermission.NOTIFICATIONS) {}
+                    }
+                }
+                BillingEffect.RequestCameraPermissionForScanner -> {
+                    requestPermissionFlow(PosPermission.CAMERA) {
+                        billingVm.onIntent(BillingIntent.OpenScanner(true))
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        billBookVm.effects.collect { effect ->
+            val msg = when (effect) {
+                is BillBookEffect.DueSettled -> context.getString(DesignR.string.due_settled_toast, effect.amount)
+                BillBookEffect.ReturnRecorded -> context.getString(DesignR.string.return_recorded_toast)
+                is BillBookEffect.BillVoided -> context.getString(DesignR.string.bill_voided_toast, effect.billNo)
+                BillBookEffect.NoPhone -> context.getString(DesignR.string.no_phone_available)
+                BillBookEffect.AppUnavailable -> context.getString(DesignR.string.app_not_available)
+            }
+            showPosToast(context, msg)
+        }
+    }
+    LaunchedEffect(Unit) {
+        shopVm.effects.collect { effect ->
+            val msg = when (effect) {
+                ShopEffect.ShopSaved -> context.getString(DesignR.string.shop_saved_toast)
+                is ShopEffect.LocationCaptured -> "📍 ${effect.summary}"
+                ShopEffect.LocationUnavailable -> context.getString(DesignR.string.location_unavailable_toast)
+                ShopEffect.PhotoSaved -> context.getString(DesignR.string.shop_photo_saved_toast)
+                ShopEffect.CatalogUpdated -> context.getString(DesignR.string.catalog_updated_toast)
+                ShopEffect.PurchaseRatesSaved -> context.getString(DesignR.string.purchase_rates_saved_toast)
+            }
+            showPosToast(context, msg)
+        }
+    }
+    LaunchedEffect(Unit) {
+        settingsVm.effects.collect { effect ->
+            when (effect) {
+                SettingsEffect.DemoDbReset -> showPosToast(context, context.getString(DesignR.string.db_reset_toast))
+                SettingsEffect.DataWiped -> showPosToast(context, context.getString(DesignR.string.data_wiped_toast))
+                is SettingsEffect.LanguageChanged -> {
+                    LocaleHelper.saveLanguage(context, effect.languageCode)
+                    (context as? Activity)?.recreate()
+                }
+            }
+        }
+    }
+
+    val isShopScreen = currentRoute == AppRoute.SHOP_PROFILE
+    val checkoutDockVisible = currentRoute == AppRoute.BILLING && billingState.cart.isNotEmpty()
+
+    // Root Box hosts Scaffold + Global DraggableVoiceFab strictly above every screen and bar
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                if (!isShopScreen) {
+                    TopShopAppBar(
+                        shopName = shopState.shop.displayName,
+                        shopArea = shopState.shop.displayArea,
+                        isRegistered = shopState.shop.isRegistered,
+                        overdueCount = hisaabState.overdueCount,
+                        onOpenShopProfile = { currentRoute = AppRoute.SHOP_PROFILE },
+                        onOpenLedger = { showHisaabSheet = true },
+                    )
+                }
+            },
+            bottomBar = {
+                if (!isShopScreen) {
+                    BottomNavBar(
+                        selectedTab = selectedTab,
+                        onSelectTab = { tab ->
+                            selectedTab = tab
+                            currentRoute = when (tab) {
+                                PosTab.BILL -> AppRoute.BILLING
+                                PosTab.BILL_BOOK -> AppRoute.BILL_BOOK
+                                PosTab.SETTINGS -> AppRoute.SETTINGS
+                            }
+                        },
+                    )
+                }
+            },
+            snackbarHost = { PosSnackbarHost(hostState = snackbarHostState) },
+        ) { innerPadding ->
+            when (currentRoute) {
+                AppRoute.BILLING -> BillingScreen(
+                    state = billingState,
+                    onIntent = billingVm::onIntent,
+                    onRequestScan = {
+                        requestPermissionFlow(PosPermission.CAMERA) {
+                            billingVm.onIntent(BillingIntent.OpenScanner(true))
+                        }
+                    },
+                    onRequestVoice = { showVoiceSheet = true },
+                    onRequestCameraPermissionInSheet = {
+                        requestPermissionFlow(PosPermission.CAMERA) {
+                            billingVm.onIntent(BillingIntent.OpenScanner(true))
+                        }
+                    },
+                    modifier = Modifier.padding(innerPadding),
+                )
+                AppRoute.BILL_BOOK -> BillBookScreen(
+                    state = billBookState,
+                    onIntent = billBookVm::onIntent,
+                    modifier = Modifier.padding(innerPadding),
+                )
+                AppRoute.SETTINGS -> SettingsScreen(
+                    state = settingsState,
+                    onSetLanguage = settingsVm::setLanguage,
+                    onSetUnblockPct = settingsVm::setUnblockPct,
+                    onSetIncludeSmsLink = settingsVm::setIncludeSmsLink,
+                    onSetCrashDiagnostics = settingsVm::setCrashDiagnostics,
+                    onRequestPermission = { perm -> requestPermissionFlow(perm) {} },
+                    onResetDemoDb = settingsVm::resetDemoDatabase,
+                    onWipeAll = settingsVm::wipeAll,
+                    onOpenSupport = settingsVm::openSupportEmail,
+                    modifier = Modifier.padding(innerPadding),
+                )
+                AppRoute.SHOP_PROFILE -> ShopProfileScreen(
+                    state = shopState,
+                    onIntent = shopVm::onIntent,
+                    onBack = {
+                        currentRoute = when (selectedTab) {
+                            PosTab.BILL -> AppRoute.BILLING
+                            PosTab.BILL_BOOK -> AppRoute.BILL_BOOK
+                            PosTab.SETTINGS -> AppRoute.SETTINGS
+                        }
+                    },
+                    onPickPhoto = { showPhotoSourceSheet = true },
+                    onRequestLocation = {
+                        requestPermissionFlow(PosPermission.LOCATION) {
+                            shopVm.onIntent(ShopIntent.LookupLocation)
+                        }
+                    },
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
+        }
+
+        // Global Root-Level Topmost Draggable Voice AI FAB (present on every tab & screen)
+        DraggableVoiceFab(
+            checkoutDockVisible = checkoutDockVisible,
+            onClick = { showVoiceSheet = true },
+        )
+    }
+
+    // Hisaab Ledger Sheet
+    if (showHisaabSheet) {
+        HisaabSheet(
+            state = hisaabState,
+            onSaveUncatalogued = {
+                hisaabVm.saveUncataloguedToCatalog()
+                showHisaabSheet = false
+            },
+            onRemindOverdue = {
+                showHisaabSheet = false
+                billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.CREDIT))
+                selectedTab = PosTab.BILL_BOOK
+                currentRoute = AppRoute.BILL_BOOK
+            },
+            onDismiss = { showHisaabSheet = false },
+        )
+    }
+
+    // Context-Aware Global Voice AI Sheet
+    if (showVoiceSheet) {
+        GlobalVoiceSheet(
+            activeRoute = currentRoute,
+            hasMicPermission = PosPermissionManager.isGranted(context, PosPermission.MICROPHONE),
+            onRequestMicPermission = {
+                showVoiceSheet = false
+                requestPermissionFlow(PosPermission.MICROPHONE) { showVoiceSheet = true }
+            },
+            onRunCommand = { cmd ->
+                when (currentRoute) {
+                    AppRoute.BILLING -> billingVm.onIntent(BillingIntent.ExecuteVoiceCommand(cmd, currentRoute))
+                    AppRoute.BILL_BOOK -> {
+                        val lower = cmd.lowercase()
+                        when {
+                            lower.contains("credit") || lower.contains("उधार") -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.CREDIT))
+                            lower.contains("cash") || lower.contains("नकद") -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.CASH))
+                            lower.contains("upi") || lower.contains("यूपीआई") -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.UPI))
+                            else -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.ALL))
+                        }
+                    }
+                    AppRoute.SETTINGS -> Unit
+                    AppRoute.SHOP_PROFILE -> {
+                        val lower = cmd.lowercase()
+                        if (lower.contains("catalog")) shopVm.onIntent(ShopIntent.OpenCatalogSheet(true))
+                        else if (lower.contains("profit")) shopVm.onIntent(ShopIntent.OpenPurchasePriceSheet(true))
+                    }
+                }
+            },
+            onDismiss = { showVoiceSheet = false },
+        )
+    }
+
+    // Shop Photo Source Sheet: Camera (TakePicture + FileProvider) OR Gallery (PickVisualMedia)
+    if (showPhotoSourceSheet) {
+        PosModalBottomSheet(onDismissRequest = { showPhotoSourceSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(DesignR.string.photo_source_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Surface(
+                    onClick = {
+                        showPhotoSourceSheet = false
+                        requestPermissionFlow(PosPermission.CAMERA) {
+                            val dir = File(context.filesDir, "attachments/shop").apply { mkdirs() }
+                            val photoFile = File(dir, "capture_${System.currentTimeMillis()}.jpg")
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                photoFile,
+                            )
+                            pendingCameraUri = uri
+                            takePictureLauncher.launch(uri)
+                        }
+                    },
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.CameraAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(DesignR.string.photo_source_camera), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Surface(
+                    onClick = {
+                        showPhotoSourceSheet = false
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+                        Text(stringResource(DesignR.string.photo_source_gallery), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+
+    // 2-Step Permission Pre-Request Rationale Dialog
+    pendingPermission?.let { permission ->
+        PermissionPreRequestDialog(
+            permission = permission,
+            onContinue = {
+                val manifestPerm = permission.manifestPermission
+                if (manifestPerm != null) {
+                    permissionLauncher.launch(manifestPerm)
+                } else {
+                    pendingPermissionCallback?.invoke()
+                    pendingPermission = null
+                    pendingPermissionCallback = null
+                }
+            },
+            onNotNow = {
+                pendingPermission = null
+                pendingPermissionCallback = null
+                scope.launch {
+                    val res = snackbarHostState.showSnackbar(
+                        message = permSkippedMsg,
+                        actionLabel = settingsLabel,
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (res == SnackbarResult.ActionPerformed) {
+                        PosPermissionManager.openAppSettings(context)
+                    }
+                }
+            },
+        )
+    }
+}

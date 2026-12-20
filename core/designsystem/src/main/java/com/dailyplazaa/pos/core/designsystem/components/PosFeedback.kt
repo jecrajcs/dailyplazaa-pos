@@ -1,0 +1,86 @@
+package com.dailyplazaa.pos.core.designsystem.components
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
+import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
+
+@Composable
+fun PosSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    SnackbarHost(
+        hostState = hostState,
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+    ) { data: SnackbarData ->
+        PosSnackbarCard(data)
+    }
+}
+
+@Composable
+private fun PosSnackbarCard(data: SnackbarData) {
+    val ext = MaterialTheme.extendedColors
+    Surface(
+        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        border = BorderStroke(1.dp, ext.inverseBorder.copy(alpha = 0.8f)),
+        shadowElevation = 8.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = data.visuals.message,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = Color.White,
+                modifier = Modifier.weight(1f),
+            )
+            data.visuals.actionLabel?.let { label ->
+                TextButton(
+                    onClick = { data.performAction() },
+                    modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = ext.primaryActionLight,
+                    )
+                }
+            }
+        }
+    }
+}
+
+fun showPosToast(context: Context, message: String) {
+    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+}

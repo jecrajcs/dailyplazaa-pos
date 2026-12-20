@@ -1,0 +1,1026 @@
+package com.dailyplazaa.pos.feature.billing
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dailyplazaa.pos.core.designsystem.R as DesignR
+import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
+import com.dailyplazaa.pos.core.designsystem.components.ProductThumbnail
+import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
+import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
+import com.dailyplazaa.pos.core.domain.model.CartItem
+import com.dailyplazaa.pos.core.domain.model.CatalogItem
+import com.dailyplazaa.pos.core.domain.model.PaymentMode
+import com.dailyplazaa.pos.core.domain.rules.ValidationRules
+import kotlinx.coroutines.delay
+
+@Composable
+fun BillingScreen(
+    state: BillingUiState,
+    onIntent: (BillingIntent) -> Unit,
+    onRequestScan: () -> Unit,
+    onRequestVoice: () -> Unit,
+    onRequestCameraPermissionInSheet: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val quickRowState = rememberLazyListState()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        // Region 2A — Top Entry & Quick-Add Panel (Fixed Top)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(top = 10.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SmartEntryBar(
+                query = state.searchQuery,
+                onQueryChange = { onIntent(BillingIntent.UpdateSearch(it)) },
+                onAddAmount = { onIntent(BillingIntent.AddAmountFromSearch) },
+                onScanClick = onRequestScan,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
+
+            // 20-item Horizontal Quick-Add LazyRow (preserves scroll position via rememberLazyListState)
+            LazyRow(
+                state = quickRowState,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(PosTestTags.BILLING_QUICK_ADD_ROW),
+            ) {
+                items(
+                    items = state.filteredCatalog.take(20),
+                    key = { it.itemId },
+                ) { item ->
+                    QuickAddCard(
+                        item = item,
+                        onClick = { onIntent(BillingIntent.AddCatalogItem(item)) },
+                    )
+                }
+            }
+        }
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.surfaceVariant)
+
+        // Region 2B — Scrollable Cart List
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .padding(top = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(DesignR.string.bill_items_count, state.cart.size),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.extendedColors.onSurfaceSecondary,
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = stringResource(DesignR.string.newest_on_top),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+
+            if (state.cart.isEmpty()) {
+                EmptyCartState(
+                    onScan = onRequestScan,
+                    onSpeak = onRequestVoice,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(PosTestTags.BILLING_CART_LIST),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                ) {
+                    itemsIndexed(
+                        items = state.cart,
+                        key = { _, item -> item.lineId },
+                    ) { index, item ->
+                        CartItemCard(
+                            item = item,
+                            isNewest = index == 0,
+                            onIncrement = { onIntent(BillingIntent.UpdateCartQty(item.lineId, 1)) },
+                            onDecrement = { onIntent(BillingIntent.UpdateCartQty(item.lineId, -1)) },
+                            onRename = { onIntent(BillingIntent.RequestRename(item)) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Region 2C — Fixed Checkout Dock (visible when cart is not empty)
+        if (state.cart.isNotEmpty()) {
+            CheckoutDock(
+                state = state,
+                onOpenDiscount = { onIntent(BillingIntent.OpenDiscount(true)) },
+                onOpenCustomer = { onIntent(BillingIntent.OpenCustomerPicker(true, forCredit = false)) },
+                onPay = { mode -> onIntent(BillingIntent.PayNow(mode)) },
+            )
+        }
+    }
+
+    // Rename Dialog (centered 24.dp modal matching spec)
+    state.renameLineTarget?.let { target ->
+        var text by remember(target.lineId) { mutableStateOf(target.name) }
+        Dialog(
+            onDismissRequest = { onIntent(BillingIntent.RequestRename(null)) },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Card(
+                shape = RoundedCornerShape(DailyPlazaRadii.sheetTop),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(stringResource(DesignR.string.rename_item_title), style = MaterialTheme.typography.titleLarge)
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        placeholder = { Text(stringResource(DesignR.string.rename_item_hint)) },
+                        textStyle = MaterialTheme.typography.bodyLarge,
+                        singleLine = true,
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TextButton(
+                            onClick = { onIntent(BillingIntent.RequestRename(null)) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 44.dp),
+                        ) {
+                            Text(stringResource(DesignR.string.cancel), style = MaterialTheme.typography.labelLarge)
+                        }
+                        Button(
+                            onClick = { onIntent(BillingIntent.ConfirmRename(target.lineId, text)) },
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 44.dp),
+                        ) {
+                            Text(stringResource(DesignR.string.save), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Contextual Billing ModalBottomSheets
+    if (state.showScannerSheet) {
+        BarcodeScannerSheet(
+            unmatchedBarcode = state.unmatchedBarcode,
+            onBarcodeScanned = { code -> onIntent(BillingIntent.HandleBarcodeScanned(code)) },
+            onQuickAddBarcodeItem = { barcode, name, rate ->
+                onIntent(BillingIntent.QuickAddBarcodeItem(barcode, name, rate))
+            },
+            onDismissUnmatched = { onIntent(BillingIntent.DismissUnmatchedBarcode) },
+            onRequestCameraPermission = onRequestCameraPermissionInSheet,
+            onDismiss = { onIntent(BillingIntent.OpenScanner(false)) },
+        )
+    }
+    if (state.showDiscountSheet) {
+        DiscountSheet(
+            cart = state.cart,
+            subtotal = state.subtotal,
+            currentDiscount = state.discount,
+            onApply = { onIntent(BillingIntent.ApplyDiscount(it)) },
+            onDismiss = { onIntent(BillingIntent.OpenDiscount(false)) },
+        )
+    }
+    if (state.showCustomerSheet) {
+        CustomerPickerSheet(
+            customers = state.customers,
+            blockedCustomerIds = state.blockedCustomerIds,
+            forCredit = state.customerPickerForCredit,
+            selectedCustomer = state.selectedCustomer,
+            onSelect = { onIntent(BillingIntent.SelectCustomer(it)) },
+            onAddCustomer = { name, phone, role, age ->
+                onIntent(BillingIntent.AddAndSelectCustomer(name, phone, role, age))
+            },
+            onDismiss = { onIntent(BillingIntent.OpenCustomerPicker(false)) },
+        )
+    }
+    if (state.showSplitSheet) {
+        SplitPaymentSheet(
+            netTotal = state.netTotal,
+            initialDraft = state.splitDraft,
+            selectedCustomer = state.selectedCustomer,
+            onSave = { onIntent(BillingIntent.SaveSplitBill(it)) },
+            onDismiss = { onIntent(BillingIntent.OpenSplitSheet(false)) },
+        )
+    }
+}
+
+@Composable
+private fun SmartEntryBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onAddAmount: () -> Unit,
+    onScanClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ext = MaterialTheme.extendedColors
+    val numericAmount = remember(query) { ValidationRules.isValidIntegerPrice(query) }
+    var isFocused by remember { mutableStateOf(false) }
+
+    val modes = listOf(
+        stringResource(DesignR.string.search_mode_1),
+        stringResource(DesignR.string.search_mode_2),
+        stringResource(DesignR.string.search_mode_3),
+        stringResource(DesignR.string.search_mode_4),
+        stringResource(DesignR.string.search_mode_5),
+        stringResource(DesignR.string.search_mode_6),
+    )
+
+    var phraseIndex by remember { mutableIntStateOf(0) }
+    var typedText by remember { mutableStateOf("") }
+    var cursorVisible by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(450L)
+            cursorVisible = !cursorVisible
+        }
+    }
+
+    LaunchedEffect(isFocused, query.isEmpty()) {
+        if (isFocused || query.isNotEmpty()) return@LaunchedEffect
+        while (true) {
+            val target = modes[phraseIndex % modes.size]
+            for (i in 1..target.length) {
+                typedText = target.take(i)
+                delay(55L)
+            }
+            delay(1300L)
+            for (i in target.length - 1 downTo 0) {
+                typedText = target.take(i)
+                delay(28L)
+            }
+            delay(280L)
+            phraseIndex = (phraseIndex + 1) % modes.size
+        }
+    }
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(
+                onDone = { if (numericAmount != null) onAddAmount() },
+            ),
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = ext.onSurfaceMuted,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+            placeholder = {
+                if (!isFocused && query.isEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = typedText,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
+                            color = ext.onSurfaceMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (cursorVisible) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 1.dp)
+                                    .width(2.dp)
+                                    .height(16.dp)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = stringResource(DesignR.string.search_placeholder),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
+                        color = ext.onSurfaceMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            trailingIcon = {
+                if (numericAmount != null) {
+                    Surface(
+                        onClick = onAddAmount,
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .defaultMinSize(minHeight = 44.dp)
+                            .testTag(PosTestTags.BILLING_ADD_AMOUNT_BTN),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.add_amount_chip, numericAmount),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        onClick = onScanClick,
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .padding(end = 2.dp)
+                            .size(44.dp)
+                            .testTag(PosTestTags.BILLING_SCAN_BTN),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.QrCodeScanner,
+                                contentDescription = stringResource(DesignR.string.scan_barcode),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .onFocusChanged { isFocused = it.isFocused }
+                .testTag(PosTestTags.BILLING_SEARCH_INPUT),
+        )
+    }
+}
+
+@Composable
+private fun QuickAddCard(
+    item: CatalogItem,
+    onClick: () -> Unit,
+) {
+    val ext = MaterialTheme.extendedColors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .width(160.dp)
+            .defaultMinSize(minHeight = 48.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 2.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProductThumbnail(
+                iconKey = item.iconKey,
+                contentDescription = item.name,
+                size = 44.dp,
+                cornerRadius = 10.dp,
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 4.dp),
+            ) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 2.dp),
+                ) {
+                    if (item.hasSavings && item.mrp != null) {
+                        Text(
+                            text = "₹${item.mrp}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                textDecoration = TextDecoration.LineThrough,
+                            ),
+                            color = ext.onSurfaceMuted,
+                        )
+                    }
+                    Text(
+                        text = "₹${item.rate}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = ext.successDark,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyCartState(
+    onScan: () -> Unit,
+    onSpeak: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+    ) {
+        Text(
+            text = stringResource(DesignR.string.empty_cart_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = stringResource(DesignR.string.empty_cart_subtitle),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            EmptyActionTile(
+                icon = Icons.Outlined.QrCodeScanner,
+                label = stringResource(DesignR.string.action_scan),
+                onClick = onScan,
+                modifier = Modifier.weight(1f),
+            )
+            EmptyActionTile(
+                icon = Icons.Outlined.Mic,
+                label = stringResource(DesignR.string.action_speak_ai),
+                onClick = onSpeak,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyActionTile(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.height(56.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CartItemCard(
+    item: CartItem,
+    isNewest: Boolean,
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit,
+    onRename: () -> Unit,
+) {
+    val ext = MaterialTheme.extendedColors
+    Surface(
+        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (isNewest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        // Outer Row uses Alignment.Top so thumbnail and stepper stay pinned top-aligned even on wrap
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            ProductThumbnail(
+                iconKey = item.iconKey,
+                contentDescription = item.name,
+                size = 64.dp,
+                cornerRadius = DailyPlazaRadii.xl,
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (item.isUncatalogued) {
+                        Surface(
+                            onClick = onRename,
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, ext.primaryBorder),
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = stringResource(DesignR.string.rename_item_title),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (isNewest) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(DailyPlazaRadii.sm))
+                                .background(MaterialTheme.colorScheme.primary)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.badge_new),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+
+                if (!item.variant.isNullOrBlank()) {
+                    Text(
+                        text = item.variant!!,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = ext.onSurfaceMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(top = 2.dp),
+                ) {
+                    if (item.mrp != null && item.mrp!! > item.rate) {
+                        Text(
+                            text = "₹${item.mrp!! * item.qty}",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                textDecoration = TextDecoration.LineThrough,
+                            ),
+                            color = ext.onSurfaceMuted,
+                            softWrap = false,
+                        )
+                    }
+                    Text(
+                        text = "₹${item.lineSubtotal}",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        softWrap = false,
+                    )
+                    if (item.qty > 1) {
+                        Text(
+                            text = "(₹${item.rate} × ${item.qty})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ext.successDark,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+
+            // Right Slot: Top-Aligned Thumb Stepper
+            Box(modifier = Modifier.align(Alignment.Top)) {
+                Surface(
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            onClick = onDecrement,
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.size(width = 40.dp, height = 44.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "−",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = ext.onSurfaceStrong,
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier.width(28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = item.qty.toString(),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Surface(
+                            onClick = onIncrement,
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(width = 40.dp, height = 44.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "+",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckoutDock(
+    state: BillingUiState,
+    onOpenDiscount: () -> Unit,
+    onOpenCustomer: () -> Unit,
+    onPay: (PaymentMode) -> Unit,
+) {
+    val ext = MaterialTheme.extendedColors
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(10.dp)
+            .testTag(PosTestTags.BILLING_CHECKOUT_DOCK),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // Row 1: Total + Pieces + Savings | Discount + Customer
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            if (state.discount > 0) {
+                                Text(
+                                    text = "₹${state.subtotal}",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        textDecoration = TextDecoration.LineThrough,
+                                    ),
+                                    color = ext.onSurfaceMuted,
+                                )
+                            }
+                            Text(
+                                text = "₹${state.netTotal}",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = stringResource(DesignR.string.total_pieces, state.totalPieces),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                        if (state.totalSavings > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .clip(RoundedCornerShape(DailyPlazaRadii.md))
+                                    .background(ext.successContainer)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(DesignR.string.saved_amount, state.totalSavings),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = ext.successDark,
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val hasDisc = state.discount > 0
+                        Surface(
+                            onClick = onOpenDiscount,
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            color = if (hasDisc) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, if (hasDisc) MaterialTheme.colorScheme.primary else ext.primaryBorder),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 44.dp)
+                                .testTag(PosTestTags.BILLING_DISCOUNT_BTN),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = if (hasDisc) {
+                                        stringResource(DesignR.string.discount_applied, state.discount)
+                                    } else {
+                                        stringResource(DesignR.string.add_discount)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (hasDisc) Color.White else MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onOpenCustomer,
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            color = if (state.selectedCustomer != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (state.selectedCustomer != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 44.dp)
+                                .widthIn(max = 148.dp)
+                                .testTag(PosTestTags.BILLING_CUSTOMER_BTN),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PersonOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = state.selectedCustomer?.name ?: stringResource(DesignR.string.customer),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Icon(
+                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Row 2: 4 Payment Buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PayModeButton(
+                        label = stringResource(DesignR.string.pay_cash),
+                        icon = Icons.Outlined.AccountBalanceWallet,
+                        containerColor = ext.success,
+                        contentColor = Color.White,
+                        border = null,
+                        onClick = { onPay(PaymentMode.CASH) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(PosTestTags.BILLING_PAY_CASH),
+                    )
+                    PayModeButton(
+                        label = stringResource(DesignR.string.pay_upi),
+                        icon = Icons.Outlined.QrCode2,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = Color.White,
+                        border = null,
+                        onClick = { onPay(PaymentMode.UPI) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(PosTestTags.BILLING_PAY_UPI),
+                    )
+                    val hasCust = state.selectedCustomer != null
+                    PayModeButton(
+                        label = stringResource(DesignR.string.pay_credit),
+                        icon = Icons.AutoMirrored.Outlined.MenuBook,
+                        containerColor = if (hasCust) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer,
+                        contentColor = if (hasCust) Color.White else ext.errorLight,
+                        border = if (hasCust) null else BorderStroke(1.dp, ext.errorBorder),
+                        onClick = { onPay(PaymentMode.CREDIT) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(PosTestTags.BILLING_PAY_CREDIT),
+                    )
+                    PayModeButton(
+                        label = stringResource(DesignR.string.pay_split),
+                        icon = Icons.AutoMirrored.Outlined.CallSplit,
+                        containerColor = ext.warningDark,
+                        contentColor = Color.White,
+                        border = null,
+                        onClick = { onPay(PaymentMode.SPLIT) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(PosTestTags.BILLING_PAY_SPLIT),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PayModeButton(
+    label: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    border: BorderStroke?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+        color = containerColor,
+        border = border,
+        modifier = modifier.height(48.dp),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(16.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}

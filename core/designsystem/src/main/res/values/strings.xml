@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Daily Plazaa POS</string>
+    <string name="default_shop_name">My Retail Shop</string>
+    <string name="register_shop">Register your shop</string>
+    <string name="ledger">Ledger</string>
+    <string name="due_remind_count">%1$d Due</string>
+    <string name="tab_bill">Bill</string>
+    <string name="tab_bill_book">Bill Book</string>
+    <string name="tab_settings">Settings</string>
+    <string name="speak">Speak</string>
+    <string name="open_shop_profile">Open Shop Profile</string>
+    <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="done">Done</string>
+    <string name="add">Add</string>
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="view_action">View</string>
+    <string name="settings_action">Settings</string>
+    <string name="undo_action">Undo</string>
+    <string name="not_now">Not Now</string>
+    <string name="continue_action">Continue</string>
+    <string name="confirm">Confirm</string>
+    <string name="reset_all">Reset All</string>
+    <string name="general_item">General Item</string>
+
+    <!-- Billing Smart Search -->
+    <string name="search_placeholder">Search item, enter ₹ amount or scan</string>
+    <string name="search_mode_1">Search item by name...</string>
+    <string name="search_mode_2">Add by price (e.g. ₹150)...</string>
+    <string name="search_mode_3">Search by rate (e.g. 80)...</string>
+    <string name="search_mode_4">Scan item barcode...</string>
+    <string name="search_mode_5">Add general item ₹ amount...</string>
+    <string name="search_mode_6">Type switch, bulb or tape...</string>
+    <string name="add_amount_chip">₹%1$d +</string>
+    <string name="scan_barcode">Scan Barcode</string>
+
+    <!-- Billing Cart -->
+    <string name="bill_items_count">Bill Items (%1$d)</string>
+    <string name="newest_on_top">Newest on top ↑</string>
+    <string name="badge_new">NEW</string>
+    <string name="empty_cart_title">Start a new bill</string>
+    <string name="empty_cart_subtitle">Tap a quick item above, search by ₹ amount, scan barcode, or speak</string>
+    <string name="action_scan">Scan</string>
+    <string name="action_speak_ai">Speak with AI</string>
+    <string name="rename_item_title">Rename Item</string>
+    <string name="rename_item_hint">Enter item name</string>
+    <string name="total_pieces">Total %1$d pcs</string>
+    <string name="saved_amount">Saved ₹%1$d</string>
+    <string name="add_discount">+ Disc</string>
+    <string name="discount_applied">-₹%1$d</string>
+    <string name="customer">Customer</string>
+
+    <!-- Payment Modes -->
+    <string name="pay_cash">Cash</string>
+    <string name="pay_upi">UPI</string>
+    <string name="pay_credit">Credit</string>
+    <string name="pay_split">Split</string>
+    <string name="bill_saved_toast">Bill #%1$d saved (₹%2$d)</string>
+    <string name="item_scanned_toast">✓ Scanned: %1$s (₹%2$d)</string>
+    <string name="barcode_not_found_toast">Barcode %1$s not in catalog</string>
+    <string name="select_customer_for_credit">Select a customer for Credit bill</string>
+
+    <!-- Barcode Scanner Sheet -->
+    <string name="scanner_title">Camera Barcode Scanner</string>
+    <string name="scanner_subtitle">CameraX + ML Kit • Align barcode in frame</string>
+    <string name="scanner_manual_hint">Enter barcode number</string>
+    <string name="scanner_torch">Toggle Flash</string>
+    <string name="scanner_permission_needed">Camera permission is needed for live barcode scanning.</string>
+    <string name="scanner_camera_error">Could not start camera: %1$s</string>
+
+    <!-- Discount Sheet -->
+    <string name="discount_sheet_title">Apply Discount</string>
+    <string name="discount_amount_label">Discount (₹)</string>
+    <string name="final_total_label">Final Total (₹)</string>
+    <string name="discount_round_off">Round Off</string>
+    <string name="discount_prorata_title">Pro-rata Item Preview</string>
+    <string name="apply_discount">Apply Discount</string>
+
+    <!-- Customer Picker Sheet -->
+    <string name="customer_picker_title">Select Customer</string>
+    <string name="customer_search_hint">Search name or phone...</string>
+    <string name="add_new_customer">+ New</string>
+    <string name="customer_name_hint">Customer Name</string>
+    <string name="customer_phone_hint">10-digit Mobile Number</string>
+    <string name="customer_phone_required_udhaar">Valid 10-digit mobile is mandatory for Credit</string>
+    <string name="customer_role_regular">Regular</string>
+    <string name="customer_role_electrician">Electrician</string>
+    <string name="customer_role_contractor">Contractor</string>
+    <string name="customer_age_adult">Adult</string>
+    <string name="customer_age_senior">Senior</string>
+    <string name="customer_age_youth">Youth</string>
+    <string name="customer_blocked_badge">Blocked (%1$d reminders)</string>
+    <string name="clear_customer">Clear Customer</string>
+
+    <!-- Split Payment Sheet -->
+    <string name="split_sheet_title">Split Payment</string>
+    <string name="split_paid_now">Paid Now</string>
+    <string name="split_remaining">Remaining</string>
+    <string name="split_due_days">%1$d d</string>
+    <string name="split_due_label">Due Date</string>
+    <string name="split_save_bill">Save Split Bill</string>
+    <string name="split_customer_required">Select a customer for remaining Credit amount</string>
+
+    <!-- Voice AI Sheet -->
+    <string name="voice_sheet_title">Voice Assistant</string>
+    <string name="voice_context_pill">Screen: %1$s</string>
+    <string name="voice_context_billing">Billing</string>
+    <string name="voice_context_billbook">Bill Book</string>
+    <string name="voice_context_settings">Settings</string>
+    <string name="voice_context_shop">Shop Profile</string>
+    <string name="voice_listening">Listening... speak your command</string>
+    <string name="voice_tap_to_speak">Tap mic to speak or type command below</string>
+    <string name="voice_manual_hint">Type command (e.g. 2 LED Bulb)</string>
+    <string name="voice_quick_commands">Quick Commands</string>
+
+    <!-- Bill Book -->
+    <string name="filter_all">All (%1$d)</string>
+    <string name="filter_credit">Credit (%1$d)</string>
+    <string name="filter_cash">Cash (%1$d)</string>
+    <string name="filter_upi">UPI (%1$d)</string>
+    <string name="empty_bills_title">No bills found</string>
+    <string name="empty_bills_subtitle">Bills you create will appear here</string>
+    <string name="walk_in_customer">Walk-in Customer</string>
+    <string name="bill_status_cancelled">CANCELLED</string>
+    <string name="due_overdue_days">🔔 %1$d days overdue</string>
+    <string name="due_in_days">⏳ %1$d days left</string>
+    <string name="due_today">⏳ Due today</string>
+    <string name="remaining_due">Due ₹%1$d</string>
+    <string name="reminders_sent">🔔 Reminders sent: %1$d/10</string>
+    <string name="reminders_blocked">🚫 %1$d reminders • Temp. blocked</string>
+    <string name="blocked_banner_desc">Customer reached 10 reminders. Settle at least %1$d%% of due amount to unblock new Credit bills.</string>
+    <string name="mark_paid">✓ ₹ Mark Paid</string>
+    <string name="action_call">Call</string>
+    <string name="action_whatsapp">WhatsApp</string>
+    <string name="action_sms">SMS</string>
+    <string name="action_share">Share</string>
+    <string name="action_return">Return</string>
+    <string name="action_void">Void</string>
+    <string name="returned_qty_badge">Returned %1$d</string>
+    <string name="bill_discount_line">Discount</string>
+    <string name="bill_returned_line">Returned</string>
+    <string name="reminder_message_template">Namaste %1$s, your pending bill #%2$d amount is ₹%3$d at %4$s. Kindly arrange payment. Thank you!</string>
+    <string name="share_bill_template">Bill #%1$d • %2$s\nItems:\n%3$s\nTotal: ₹%4$d (%5$s)</string>
+    <string name="no_phone_available">No phone number saved for this customer</string>
+    <string name="app_not_available">Required app is not installed on this device</string>
+
+    <!-- Settle Due Dialog -->
+    <string name="settle_due_title">Settle Due Payment</string>
+    <string name="settle_amount_hint">Amount received (₹)</string>
+    <string name="settle_full">Full</string>
+    <string name="settle_unblock_ok">✓ Unblocks customer Credit (min ₹%1$d)</string>
+    <string name="settle_unblock_needed">Pay at least ₹%1$d (%2$d%%) to unblock Credit</string>
+    <string name="settle_confirm">Confirm Payment</string>
+    <string name="due_settled_toast">Payment of ₹%1$d recorded</string>
+
+    <!-- Void Confirm Dialog -->
+    <string name="void_confirm_title">Void Bill #%1$d?</string>
+    <string name="void_confirm_body">This bill will be safely marked as CANCELLED and excluded from active totals. Records are never permanently deleted.</string>
+    <string name="void_confirm_cta">Confirm Void</string>
+    <string name="bill_voided_toast">Bill #%1$d cancelled</string>
+
+    <!-- Return Sheet -->
+    <string name="return_sheet_title">Record Return</string>
+    <string name="return_refund_mode">Refund Mode</string>
+    <string name="return_mode_udhaar">Adjust Due</string>
+    <string name="return_confirm_cta">Record Return (₹%1$d)</string>
+
+    <!-- Hisaab Ledger Sheet -->
+    <string name="hisaab_title">Today\'s Ledger (Hisaab)</string>
+    <string name="hisaab_uncatalogued_title">%1$d Uncatalogued Items Sold</string>
+    <string name="hisaab_uncatalogued_desc">Save them for 1-tap billing next time</string>
+    <string name="hisaab_save_one_tap">Save for 1-Tap</string>
+    <string name="hisaab_today_sale">Today\'s Sale</string>
+    <string name="hisaab_today_credit">Credit</string>
+    <string name="hisaab_pending_udhaar">Pending Credit (Udhaar)</string>
+    <string name="hisaab_today_label">Today</string>
+    <string name="hisaab_older_label">Older</string>
+    <string name="hisaab_remind_overdue">Remind Overdue Customers</string>
+
+    <!-- Shop Profile -->
+    <string name="shop_edit">Edit</string>
+    <string name="shop_verified">Verified</string>
+    <string name="shop_verified_banner">Verified Banner</string>
+    <string name="shop_update_photo">Update Photo</string>
+    <string name="shop_category_default">Electrical &amp; Hardware</string>
+    <string name="shop_bill_header">Bill Header: ★ %1$s (%2$s)</string>
+    <string name="shop_items_count">%1$d items</string>
+    <string name="shop_business_summary">Business Summary</string>
+    <string name="shop_all_time_label">Since start</string>
+    <string name="shop_today">Today</string>
+    <string name="shop_this_month">This Month</string>
+    <string name="shop_all_time">All Time</string>
+    <string name="shop_orders_count">%1$d orders</string>
+    <string name="shop_month_cost">Month Purchase Cost</string>
+    <string name="shop_total_cost">Total Purchase Cost</string>
+    <string name="shop_total_pending_udhaar">Total Pending Credit</string>
+    <string name="shop_catalog_title">Shop Catalog &amp; New Items</string>
+    <string name="shop_catalog_desc">Save frequently sold general items to your catalog for fast 1-tap billing and accurate margin tracking.</string>
+    <string name="shop_catalog_new_pill">%1$d New</string>
+    <string name="shop_catalog_synced_pill">Up to date</string>
+    <string name="shop_save_new_items">Save New Items to Catalog (%1$d) →</string>
+    <string name="shop_view_update_catalog">View / Update Catalog →</string>
+    <string name="shop_profit_exact">Exact Profit</string>
+    <string name="shop_profit_partial">Partial Exact Profit</string>
+    <string name="shop_profit_approx">Estimated Profit</string>
+    <string name="shop_margin_badge">~%1$d%% • %2$d/%3$d set</string>
+    <string name="shop_month_profit">This Month\'s Profit</string>
+    <string name="shop_total_profit">Total Profit</string>
+    <string name="shop_missing_rates">%1$d items missing purchase rate</string>
+    <string name="shop_all_rates_set">All catalog purchase rates set</string>
+    <string name="shop_add_remaining_rates">Add %1$d Left</string>
+    <string name="shop_edit_purchase_rates">Set Rates</string>
+    <string name="shop_top_selling">Top Selling Items</string>
+    <string name="shop_collection_rate">Collection Rate</string>
+    <string name="shop_avg_bill">Avg Bill</string>
+    <string name="shop_total_disc">Total Discount</string>
+    <string name="shop_register_title">Register your shop</string>
+    <string name="shop_edit_request_title">Shop Info Update Request</string>
+    <string name="shop_register_benefits_title">Why register your shop?</string>
+    <string name="shop_register_benefit_1">• Custom shop header &amp; verified badge on bills</string>
+    <string name="shop_register_benefit_2">• Auto-filled area, city &amp; pincode</string>
+    <string name="shop_register_benefit_3">• Margin &amp; monthly profit dashboard</string>
+    <string name="shop_edit_approval_banner">⏳ Edit requests are reviewed before updating the verified badge.</string>
+    <string name="shop_name_label">Shop Name</string>
+    <string name="shop_name_hint">e.g. Sharma Electricals</string>
+    <string name="shop_photo_capture_cta">📸 Capture Storefront Photo</string>
+    <string name="shop_photo_retake">Retake</string>
+    <string name="shop_photo_saved_toast">✓ Storefront photo saved</string>
+    <string name="shop_phone_label">Shop Phone</string>
+    <string name="shop_phone_hint">10-digit mobile number</string>
+    <string name="shop_location_autofill">📍 Auto-fill Pincode &amp; City from Location</string>
+    <string name="shop_address_label">Colony / Street / Landmark</string>
+    <string name="shop_address_hint">e.g. Main Market, Near Bus Stand</string>
+    <string name="shop_change_location">Change</string>
+    <string name="shop_submit_register">Register Shop</string>
+    <string name="shop_submit_edit">Submit Update Request</string>
+    <string name="shop_registered_toast">✓ Shop registered successfully</string>
+    <string name="catalog_tab_new">New / Sold (%1$d)</string>
+    <string name="catalog_tab_mine">My Catalog (%1$d)</string>
+    <string name="catalog_add_item">+ Add to Catalog</string>
+    <string name="catalog_item_name">Item Name</string>
+    <string name="catalog_item_variant">Variant (optional)</string>
+    <string name="catalog_item_mrp">MRP (₹)</string>
+    <string name="catalog_item_rate">Sell Rate (₹)</string>
+    <string name="catalog_item_buy_rate">Purchase Rate (₹)</string>
+    <string name="catalog_item_barcode">Barcode (optional)</string>
+    <string name="purchase_rates_title">Purchase Rates</string>
+    <string name="purchase_rates_sell">Sell: ₹%1$d</string>
+    <string name="purchase_rates_margin">Margin: %1$d%%</string>
+
+    <!-- Settings -->
+    <string name="settings_permissions_title">Permissions</string>
+    <string name="perm_camera_title">Camera Access</string>
+    <string name="perm_camera_reason">Barcode scanning &amp; storefront/product photos</string>
+    <string name="perm_camera_bullet_1">Scan product barcodes straight into the bill</string>
+    <string name="perm_camera_bullet_2">Capture clear storefront and item photos</string>
+    <string name="perm_mic_title">Microphone Access</string>
+    <string name="perm_mic_reason">Voice billing &amp; voice search across tabs</string>
+    <string name="perm_mic_bullet_1">Speak item names and quantities hands-free</string>
+    <string name="perm_mic_bullet_2">Search Bill Book or open actions quickly</string>
+    <string name="perm_location_title">Location Access</string>
+    <string name="perm_location_reason">Auto-fill pincode, city &amp; state for bills</string>
+    <string name="perm_location_bullet_1">Auto-fill your shop city, state, and pincode</string>
+    <string name="perm_location_bullet_2">Print accurate shop area on shared bills</string>
+    <string name="perm_notif_title">Notifications</string>
+    <string name="perm_notif_reason">Udhaar due-date alerts &amp; evening summary</string>
+    <string name="perm_notif_bullet_1">Get timely Credit due-date reminders</string>
+    <string name="perm_notif_bullet_2">Receive evening daily Hisaab summaries</string>
+    <string name="perm_internet_title">Internet</string>
+    <string name="perm_internet_reason">Optional for app updates &amp; diagnostics (billing works 100% offline)</string>
+    <string name="perm_denied_snackbar">Permission skipped. Enable anytime in Settings.</string>
+    <string name="settings_preferences_title">Preferences</string>
+    <string name="settings_unblock_limit">Credit Unblock Limit</string>
+    <string name="settings_unblock_desc">Minimum % of due amount required to unblock Credit billing</string>
+    <string name="settings_sms_link">Include App Link in SMS</string>
+    <string name="settings_sms_link_desc">Append Daily Plazaa POS reference line in reminder texts</string>
+    <string name="settings_crash_diag">Crash &amp; App Health Diagnostics</string>
+    <string name="settings_crash_diag_desc">Anonymous crash logs — zero bills or customer data</string>
+    <string name="settings_data_summary">Data Summary (Debug)</string>
+    <string name="settings_db_reset">Reset DB</string>
+    <string name="settings_cash_in_hand">Cash in Hand</string>
+    <string name="settings_upi_received">Payments Received (UPI)</string>
+    <string name="settings_total_orders">Total Orders</string>
+    <string name="settings_pending_overdue">Pending &amp; Overdue</string>
+    <string name="settings_legal_title">Privacy, Policies &amp; Support</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="settings_terms_of_use">Terms of Use</string>
+    <string name="settings_support_label">Support (support@dailyplaza.in • Daily Plazaa POS)</string>
+    <string name="settings_wipe_all">Permanently Delete All Local Data</string>
+    <string name="wipe_confirm_title">Delete All Local Data?</string>
+    <string name="wipe_confirm_body">This will permanently erase all bills, customers, catalog items, payment records, reminders, and shop profile from this device. This action cannot be undone.</string>
+    <string name="wipe_confirm_cta">Delete Permanently</string>
+    <string name="data_wiped_toast">All local data deleted</string>
+    <string name="privacy_policy_body">Daily Plazaa POS keeps 100% of your shop billing, catalog, customer, and ledger data stored locally on your device in SQLite. We do not sell or share your business data with third parties. If Crash &amp; App Health Diagnostics is enabled, only anonymous crash traces and non-PII technical metrics are collected (never customer names, phone numbers, or rupee amounts). You can permanently erase all local data anytime from Settings.</string>
+    <string name="terms_of_use_body">Daily Plazaa POS is provided for piece-based retail counter billing and local ledger management. Shopkeepers remain responsible for verifying bill totals, GST/tax obligations applicable to their business, and backing up important accounting records externally.</string>
+    <string name="scanner_quick_add_title">New Barcode: %1$s</string>
+    <string name="scanner_quick_add_cta">Save &amp; Add</string>
+    <string name="scanner_item_name_hint">Item Name</string>
+    <string name="scanner_item_price_hint">₹ Rate</string>
+    <string name="scanner_status_align">Align barcode inside the frame</string>
+    <string name="scanner_status_scanned">Scanned: %1$s</string>
+    <string name="customer_blocked_toast">%1$s is temporarily blocked — settle due first</string>
+    <string name="return_recorded_toast">Return recorded</string>
+    <string name="shop_saved_toast">Shop profile saved</string>
+    <string name="location_unavailable_toast">Location unavailable — enter manually</string>
+    <string name="catalog_updated_toast">Catalog updated</string>
+    <string name="purchase_rates_saved_toast">Purchase rates saved</string>
+    <string name="db_reset_toast">Demo database reset</string>
+    <string name="icon_picker_label">Item Icon</string>
+    <string name="purchase_rate_invalid">Buy rate must be ≤ sell rate</string>
+    <string name="voice_unavailable">Voice recognition unavailable — type command below</string>
+    <string name="voice_transcript_placeholder">Spoken words will appear here...</string>
+    <string name="settings_language_title">App Language</string>
+    <string name="settings_language_desc">Switch app between English and Hindi</string>
+    <string name="lang_english">English</string>
+    <string name="lang_hindi">हिंदी</string>
+    <string name="return_max_qty">₹%1$d • max %2$d</string>
+    <string name="photo_source_title">Update Storefront Photo</string>
+    <string name="photo_source_camera">Take Photo with Camera</string>
+    <string name="photo_source_gallery">Choose from Gallery</string>
+    <string name="share_bill_chooser_title">Bill #%1$d</string>
+</resources>
