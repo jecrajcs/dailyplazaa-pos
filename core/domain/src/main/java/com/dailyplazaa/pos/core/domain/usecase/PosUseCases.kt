@@ -29,7 +29,9 @@ class AddToCartUseCase {
         require(item.qty >= 1) { "Quantity must be integer >= 1" }
         val existingIndex = currentCart.indexOfFirst {
             if (item.itemId != null) {
-                it.itemId == item.itemId && it.rate == item.rate
+                it.itemId == item.itemId &&
+                    it.rate == item.rate &&
+                    (it.variant ?: "").equals(item.variant ?: "", ignoreCase = true)
             } else {
                 false
             }

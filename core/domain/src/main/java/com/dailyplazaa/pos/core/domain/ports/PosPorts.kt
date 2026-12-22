@@ -122,6 +122,8 @@ data class ResolvedLocation(
     val cityState: String,
     val pincode: String,
     val status: LocationLookupStatus,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 enum class LocationLookupStatus {

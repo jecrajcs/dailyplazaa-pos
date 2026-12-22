@@ -34,4 +34,19 @@ object ValidationRules {
         val blocked = Regex("\\b(kg|g|gm|gram|ml|l|ltr|litre|liter)\\b")
         return blocked.containsMatchIn(lower)
     }
+
+    /**
+     * Normalizes item category/spec separators ("Modular - 1M", "Modular, 1M", "B22 / White")
+     * into consistent dot-separated form ("Modular • 1M", "B22 • White").
+     */
+    fun formatVariantSpec(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val normalized = trimmed
+            .split(Regex("""\s*(?:•|\||,|\s-\s|\s/\s)\s*"""))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" • ")
+        return normalized.ifBlank { null }
+    }
 }

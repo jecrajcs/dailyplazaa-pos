@@ -32,7 +32,7 @@ android {
         applicationId = "com.dailyplazaa.pos"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 2
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -88,6 +88,7 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":feature:billing"))
     implementation(project(":feature:billbook"))
+    implementation(project(":feature:customers"))
     implementation(project(":feature:hisaab"))
     implementation(project(":feature:shop"))
     implementation(project(":feature:settings"))

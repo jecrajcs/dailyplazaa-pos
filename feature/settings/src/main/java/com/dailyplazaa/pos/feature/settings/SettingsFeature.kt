@@ -25,7 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.window.Dialog
+import com.dailyplazaa.pos.core.designsystem.components.PosDialog
 import androidx.compose.ui.window.DialogProperties
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
 import androidx.compose.material3.Button
@@ -188,7 +188,42 @@ fun SettingsScreen(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Card 1 — 4 Real Runtime Permissions + Internet info row
+        // Screen Header Row (outside Card 1, matching 04_settings_screen.png)
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(DesignR.string.settings_permissions_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Surface(
+                    onClick = {
+                        PosPermissionManager.resetAllTracking(context)
+                        PosPermissionManager.openAppSettings(context)
+                    },
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, ext.primaryBorder),
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text(
+                            text = stringResource(DesignR.string.reset_all),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Card 1 — 4 Real Runtime Permissions + Internet info row with distinct semantic tints
         item {
             Surface(
                 shape = RoundedCornerShape(DailyPlazaRadii.xxl),
@@ -196,62 +231,44 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(DesignR.string.settings_permissions_title),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Surface(
-                            onClick = {
-                                PosPermissionManager.resetAllTracking(context)
-                                PosPermissionManager.openAppSettings(context)
-                            },
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
-                                Text(
-                                    text = stringResource(DesignR.string.reset_all),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-
-                    PosPermission.entries.forEach { perm ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    PosPermission.entries.forEachIndexed { idx, perm ->
                         val granted = PosPermissionManager.isGranted(context, perm)
+                        val (iconBg, iconTint) = when (perm) {
+                            PosPermission.CAMERA -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+                            PosPermission.MICROPHONE -> ext.secondaryContainer to MaterialTheme.colorScheme.secondary
+                            PosPermission.LOCATION -> ext.warningContainer to ext.warning
+                            PosPermission.NOTIFICATIONS -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
+                        }
+                        if (idx > 0) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(40.dp)
                                     .clip(RoundedCornerShape(DailyPlazaRadii.xl))
-                                    .background(if (granted) ext.successContainer else MaterialTheme.colorScheme.primaryContainer),
+                                    .background(iconBg),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = perm.icon,
                                     contentDescription = null,
-                                    tint = if (granted) ext.successDark else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
+                                    tint = iconTint,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = stringResource(perm.titleRes),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
                                     text = stringResource(perm.reasonRes),
@@ -268,25 +285,36 @@ fun SettingsScreen(
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(40.dp)
                                 .clip(RoundedCornerShape(DailyPlazaRadii.xl))
-                                .background(ext.infoContainer),
+                                .background(ext.successContainer),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Outlined.Wifi, contentDescription = null, tint = ext.info, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Wifi, contentDescription = null, tint = ext.success, modifier = Modifier.size(20.dp))
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(stringResource(DesignR.string.perm_internet_title), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold))
-                            Text(stringResource(DesignR.string.perm_internet_reason), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                stringResource(DesignR.string.perm_internet_title),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                stringResource(DesignR.string.perm_internet_reason),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
+                        Switch(checked = true, onCheckedChange = null, enabled = false)
                     }
                 }
             }
@@ -351,7 +379,11 @@ fun SettingsScreen(
                                 Surface(
                                     onClick = { onSetUnblockPct(pct) },
                                     shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    ),
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 44.dp),
@@ -517,7 +549,7 @@ fun SettingsScreen(
         }
     }
     if (showWipeConfirm) {
-        Dialog(
+        PosDialog(
             onDismissRequest = { showWipeConfirm = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {

@@ -17,6 +17,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,6 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
+
+/**
+ * App-wide SnackbarHostState provided at root so both the main window overlay
+ * and every PosModalBottomSheet Dialog window render short-lived notifications
+ * strictly on top (z-index) of bottom sheets, scrims, and FABs.
+ */
+val LocalPosSnackbarHostState = compositionLocalOf<SnackbarHostState?> { null }
+val LocalActiveSheetDepth = compositionLocalOf<MutableIntState?> { null }
 
 @Composable
 fun PosSnackbarHost(

@@ -7,6 +7,7 @@ import com.dailyplazaa.pos.core.domain.model.CatalogItem
 import com.dailyplazaa.pos.core.domain.ports.LocationLookupStatus
 import com.dailyplazaa.pos.core.domain.model.ProfitMode
 import com.dailyplazaa.pos.core.domain.model.ProfitSummary
+import com.dailyplazaa.pos.core.domain.model.PartyAddress
 import com.dailyplazaa.pos.core.domain.model.Shop
 import com.dailyplazaa.pos.core.domain.model.TopSellingItem
 import com.dailyplazaa.pos.core.domain.model.UncataloguedSoldItem
@@ -36,10 +37,12 @@ data class ShopUiState(
     val catalog: List<CatalogItem> = emptyList(),
     val uncataloguedItems: List<UncataloguedSoldItem> = emptyList(),
     val topSelling: List<TopSellingItem> = emptyList(),
+    val totalCatalogSoldUnits: Int = 0,
     val todaySales: Int = 0,
     val todayOrders: Int = 0,
     val monthOrders: Int = 0,
     val allTimeOrders: Int = 0,
+    val collectedSales: Int = 0,
     val pendingUdhaar: Int = 0,
     val collectionRatePct: Int = 100,
     val avgBill: Int = 0,
@@ -47,8 +50,14 @@ data class ShopUiState(
     val profit: ProfitSummary = ProfitSummary(ProfitMode.APPROX, 0, 0, 0, 0, 0, 0, 0, 0, 0),
     val showCatalogSheet: Boolean = false,
     val showPurchasePriceSheet: Boolean = false,
-    val draftCityState: String = "",
+    val showTopSellingSheet: Boolean = false,
+    val draftCity: String = "",
+    val draftState: String = "",
     val draftPincode: String = "",
+    val draftLatitude: Double? = null,
+    val draftLongitude: Double? = null,
+    val isLocationLoading: Boolean = false,
+    val locationClearedTick: Int = 0,
     val draftPhotoPath: String? = null,
 )
 
@@ -57,14 +66,15 @@ sealed interface ShopIntent {
     data class SaveShopProfile(
         val name: String,
         val phone: String,
-        val colony: String,
-        val cityState: String,
-        val pincode: String,
+        val address: PartyAddress,
     ) : ShopIntent
     data object LookupLocation : ShopIntent
+    data object ClearLocation : ShopIntent
     data class SavePhotoUri(val uriString: String) : ShopIntent
+    data object ResetUnsavedDraft : ShopIntent
     data class OpenCatalogSheet(val open: Boolean) : ShopIntent
     data class OpenPurchasePriceSheet(val open: Boolean) : ShopIntent
+    data class OpenTopSellingSheet(val open: Boolean) : ShopIntent
     data class UpsertCatalogItem(val item: CatalogItem) : ShopIntent
     data class SavePurchaseRates(val rates: Map<String, Int>) : ShopIntent
 }
@@ -120,23 +130,70 @@ class ShopViewModel @Inject constructor(
                 val totalDisc = active.sumOf { it.discount }
                 val profit = PricingRules.computeProfitSummary(active, catalog, startOfMonth)
 
+                // Live Top 100 catalog-only bestsellers sorted highest-to-lowest (qty DESC, revenue DESC)
+                val catalogById = catalog.associateBy { it.itemId }
+                val catalogByName = catalog.associateBy { it.name.trim().lowercase() }
+                val catalogNames = catalogByName.keys
+                val genericNames = setOf("general item", "सामान्य आइटम")
+
+                val topAcc = linkedMapOf<String, Pair<Int, Int>>()
+                val uncatAcc = linkedMapOf<Pair<String, Int>, Pair<String, Int>>()
+
+                for (bill in active) {
+                    for (line in bill.items) {
+                        val netQty = line.netQty
+                        if (netQty <= 0) continue
+                        val trimmed = line.itemName.trim()
+                        if (trimmed.isEmpty()) continue
+                        val lower = trimmed.lowercase()
+
+                        val isGenericUncat = line.itemId == null && lower in genericNames
+                        if (isGenericUncat || lower !in catalogNames) {
+                            val key = lower to line.rate
+                            val prev = uncatAcc[key]
+                            uncatAcc[key] = (prev?.first ?: trimmed) to ((prev?.second ?: 0) + netQty)
+                        }
+
+                        val matchedCatalog = line.itemId?.let { catalogById[it] } ?: catalogByName[lower]
+                        if (matchedCatalog != null && !isGenericUncat) {
+                            val prev = topAcc[matchedCatalog.name]
+                            topAcc[matchedCatalog.name] = ((prev?.first ?: 0) + netQty) to ((prev?.second ?: 0) + netQty * line.rate)
+                        }
+                    }
+                }
+
+                val allCatalogSold = topAcc.entries
+                    .map { (name, pair) -> TopSellingItem(name = name, qty = pair.first, revenue = pair.second) }
+                    .sortedWith(compareByDescending<TopSellingItem> { it.qty }.thenByDescending { it.revenue })
+                val totalCatalogSoldUnits = allCatalogSold.sumOf { it.qty }
+                val topCatalog100 = allCatalogSold.take(100)
+
+                val liveUncatalogued = uncatAcc.entries
+                    .map { (key, pair) -> UncataloguedSoldItem(itemName = pair.first, rate = key.second, soldCount = pair.second) }
+                    .sortedByDescending { it.soldCount }
+
                 _uiState.value.copy(
                     shop = shop,
                     catalog = catalog,
-                    uncataloguedItems = uncatalogued,
-                    topSelling = top,
+                    uncataloguedItems = liveUncatalogued.ifEmpty { uncatalogued },
+                    topSelling = topCatalog100,
+                    totalCatalogSoldUnits = totalCatalogSoldUnits,
                     todaySales = todayBills.sumOf { it.netTotal },
                     todayOrders = todayBills.size,
                     monthOrders = monthBills.size,
                     allTimeOrders = active.size,
+                    collectedSales = collected,
                     pendingUdhaar = pending,
                     collectionRatePct = collectionPct,
                     avgBill = avg,
                     totalDiscount = totalDisc,
                     profit = profit,
-                    draftCityState = _uiState.value.draftCityState.ifBlank { shop.cityState },
-                    draftPincode = _uiState.value.draftPincode.ifBlank { shop.pincode },
-                    draftPhotoPath = _uiState.value.draftPhotoPath ?: shop.photoPath,
+                    draftCity = if (_uiState.value.locationClearedTick > 0) _uiState.value.draftCity else _uiState.value.draftCity.ifBlank { shop.address.city },
+                    draftState = if (_uiState.value.locationClearedTick > 0) _uiState.value.draftState else _uiState.value.draftState.ifBlank { shop.address.state },
+                    draftPincode = if (_uiState.value.locationClearedTick > 0) _uiState.value.draftPincode else _uiState.value.draftPincode.ifBlank { shop.address.pincode },
+                    draftLatitude = if (_uiState.value.locationClearedTick > 0) _uiState.value.draftLatitude else (_uiState.value.draftLatitude ?: shop.latitude),
+                    draftLongitude = if (_uiState.value.locationClearedTick > 0) _uiState.value.draftLongitude else (_uiState.value.draftLongitude ?: shop.longitude),
+                    draftPhotoPath = _uiState.value.draftPhotoPath ?: if (shop.isRegistered) shop.photoPath else null,
                 )
             }.collect { _uiState.value = it }
         }
@@ -148,16 +205,24 @@ class ShopViewModel @Inject constructor(
             is ShopIntent.SaveShopProfile -> {
                 if (intent.name.isBlank()) return
                 val wasRegistered = _uiState.value.shop.isRegistered
+                val cleanedAddress = PartyAddress(
+                    line1 = intent.address.line1.trim(),
+                    line2 = intent.address.line2.trim(),
+                    landmark = intent.address.landmark.trim(),
+                    city = intent.address.city.trim(),
+                    state = intent.address.state.trim(),
+                    pincode = intent.address.pincode.filter { it.isDigit() }.take(6),
+                )
                 val updated = _uiState.value.shop.copy(
                     nameEn = intent.name.trim(),
                     nameHi = _uiState.value.shop.nameHi.ifBlank { intent.name.trim() },
                     phone = ValidationRules.normalizePhone(intent.phone),
-                    colony = intent.colony.trim(),
-                    cityState = intent.cityState.trim(),
-                    pincode = intent.pincode.filter { it.isDigit() }.take(6),
+                    address = cleanedAddress,
                     photoPath = _uiState.value.draftPhotoPath ?: _uiState.value.shop.photoPath,
                     isRegistered = true,
                     pendingEditApproval = wasRegistered,
+                    latitude = if (cleanedAddress.pincode.isBlank() && cleanedAddress.city.isBlank()) null else _uiState.value.draftLatitude,
+                    longitude = if (cleanedAddress.pincode.isBlank() && cleanedAddress.city.isBlank()) null else _uiState.value.draftLongitude,
                 )
                 viewModelScope.launch {
                     repository.saveShop(updated)
@@ -167,34 +232,93 @@ class ShopViewModel @Inject constructor(
                 }
             }
             ShopIntent.LookupLocation -> {
+                if (_uiState.value.isLocationLoading) return
                 viewModelScope.launch {
-                    val res = locationLookup.lookupCurrentArea()
-                    if (res.status == LocationLookupStatus.CAPTURED) {
-                        _uiState.update {
-                            it.copy(draftCityState = res.cityState, draftPincode = res.pincode)
+                    _uiState.update { it.copy(isLocationLoading = true) }
+                    try {
+                        val res = locationLookup.lookupCurrentArea()
+                        if (res.status == LocationLookupStatus.CAPTURED) {
+                            val (parsedCity, parsedState) = PartyAddress.splitCityState(res.cityState)
+                            _uiState.update {
+                                it.copy(
+                                    draftCity = parsedCity,
+                                    draftState = parsedState,
+                                    draftPincode = res.pincode.filter { c -> c.isDigit() }.take(6),
+                                    draftLatitude = res.latitude,
+                                    draftLongitude = res.longitude,
+                                    isLocationLoading = false,
+                                )
+                            }
+                            val areaSummary = listOf(parsedCity, parsedState).filter { it.isNotBlank() }.joinToString(", ")
+                            val summary = if (areaSummary.isNotBlank() && res.pincode.isNotBlank()) {
+                                "$areaSummary • ${res.pincode}"
+                            } else {
+                                areaSummary.ifBlank { res.pincode }
+                            }
+                            _effects.emit(ShopEffect.LocationCaptured(summary))
+                        } else {
+                            _uiState.update { it.copy(isLocationLoading = false) }
+                            _effects.emit(ShopEffect.LocationUnavailable)
                         }
-                        _effects.emit(ShopEffect.LocationCaptured("${res.cityState} • ${res.pincode}"))
-                    } else {
-                        _effects.emit(ShopEffect.LocationUnavailable)
+                    } finally {
+                        _uiState.update { it.copy(isLocationLoading = false) }
                     }
+                }
+            }
+            ShopIntent.ClearLocation -> {
+                _uiState.update {
+                    it.copy(
+                        draftCity = "",
+                        draftState = "",
+                        draftPincode = "",
+                        draftLatitude = null,
+                        draftLongitude = null,
+                        locationClearedTick = it.locationClearedTick + 1,
+                    )
                 }
             }
             is ShopIntent.SavePhotoUri -> {
                 val savedPath = mediaPicker.saveImageFromUri(intent.uriString)
                 if (savedPath != null) {
                     _uiState.update { it.copy(draftPhotoPath = savedPath) }
+                    val cur = _uiState.value
+                    if (cur.shop.isRegistered && !cur.editingProfile) {
+                        viewModelScope.launch {
+                            repository.saveShop(cur.shop.copy(photoPath = savedPath))
+                            _effects.emit(ShopEffect.PhotoSaved)
+                        }
+                    }
+                }
+            }
+            ShopIntent.ResetUnsavedDraft -> {
+                val cur = _uiState.value
+                _uiState.update {
+                    it.copy(
+                        draftPhotoPath = if (cur.shop.isRegistered) cur.shop.photoPath else null,
+                        draftCity = if (cur.shop.isRegistered) cur.shop.address.city else "",
+                        draftState = if (cur.shop.isRegistered) cur.shop.address.state else "",
+                        draftPincode = if (cur.shop.isRegistered) cur.shop.address.pincode else "",
+                        draftLatitude = if (cur.shop.isRegistered) cur.shop.latitude else null,
+                        draftLongitude = if (cur.shop.isRegistered) cur.shop.longitude else null,
+                    )
+                }
+                // Clean up any stale photoPath previously written while unregistered
+                if (!cur.shop.isRegistered && cur.shop.photoPath != null) {
                     viewModelScope.launch {
-                        repository.saveShop(_uiState.value.shop.copy(photoPath = savedPath))
-                        _effects.emit(ShopEffect.PhotoSaved)
+                        repository.saveShop(cur.shop.copy(photoPath = null))
                     }
                 }
             }
             is ShopIntent.OpenCatalogSheet -> _uiState.update { it.copy(showCatalogSheet = intent.open) }
             is ShopIntent.OpenPurchasePriceSheet -> _uiState.update { it.copy(showPurchasePriceSheet = intent.open) }
+            is ShopIntent.OpenTopSellingSheet -> _uiState.update { it.copy(showTopSellingSheet = intent.open) }
             is ShopIntent.UpsertCatalogItem -> {
                 viewModelScope.launch {
                     repository.upsertCatalogItem(
-                        intent.item.copy(itemId = intent.item.itemId.ifBlank { UUID.randomUUID().toString() }),
+                        intent.item.copy(
+                            itemId = intent.item.itemId.ifBlank { UUID.randomUUID().toString() },
+                            variant = ValidationRules.formatVariantSpec(intent.item.variant),
+                        ),
                     )
                     _effects.emit(ShopEffect.CatalogUpdated)
                 }

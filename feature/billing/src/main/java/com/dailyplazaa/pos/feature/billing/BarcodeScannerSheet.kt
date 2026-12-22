@@ -27,9 +27,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -76,6 +81,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
@@ -177,6 +183,7 @@ fun BarcodeScannerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -215,6 +222,7 @@ fun BarcodeScannerSheet(
                         onClick = { torchEnabled = !torchEnabled },
                         shape = RoundedCornerShape(DailyPlazaRadii.xl),
                         color = if (torchEnabled) ext.warningContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, if (torchEnabled) ext.warningBorder else MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .size(44.dp)
                             .testTag(PosTestTags.SCANNER_TORCH_BTN),
@@ -234,19 +242,103 @@ fun BarcodeScannerSheet(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(DesignR.string.close),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp),
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                            Text(
+                                text = stringResource(DesignR.string.close_short),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
                 }
             }
 
-            // Live CameraX Viewfinder
+            // Compact Manual Barcode Entry Bar (inline Add button inside input, above camera preview)
+            Surface(
+                shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                color = MaterialTheme.colorScheme.background,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (manualBarcode.isEmpty()) {
+                            Text(
+                                text = stringResource(DesignR.string.scanner_manual_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ext.onSurfaceMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = manualBarcode,
+                            onValueChange = { manualBarcode = it.filter { ch -> ch.isDigit() } },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    if (manualBarcode.isNotBlank()) {
+                                        onBarcodeScanned(manualBarcode)
+                                        manualBarcode = ""
+                                    }
+                                },
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(PosTestTags.SCANNER_MANUAL_INPUT),
+                        )
+                    }
+                    Surface(
+                        onClick = {
+                            if (manualBarcode.isNotBlank()) {
+                                onBarcodeScanned(manualBarcode)
+                                manualBarcode = ""
+                            }
+                        },
+                        enabled = manualBarcode.isNotBlank(),
+                        shape = RoundedCornerShape(DailyPlazaRadii.lg),
+                        color = if (manualBarcode.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 36.dp)
+                            .testTag(PosTestTags.SCANNER_MANUAL_ADD),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.add),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (manualBarcode.isNotBlank()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Live Camera Viewfinder
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -382,6 +474,33 @@ fun BarcodeScannerSheet(
                         )
                     }
 
+                    // Center Auto-Focus Active Pill (matching 05_barcode_scanner_sheet.png)
+                    if (lastDecoded == null && cameraError == null) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.align(Alignment.Center),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.65f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                            ) {
+                                Text(
+                                    text = stringResource(DesignR.string.scanner_autofocus_active),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                )
+                            }
+                            Text(
+                                text = stringResource(DesignR.string.scanner_autofocus_sub),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.8f),
+                            )
+                        }
+                    }
+
                     // Bottom status pill (ported from DailyPlazaa MVP CounterBarcodeScannerSheet)
                     Surface(
                         shape = CircleShape,
@@ -457,21 +576,17 @@ fun BarcodeScannerSheet(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            PosOutlinedTextField(
                                 value = newName,
                                 onValueChange = { newName = it },
-                                placeholder = { Text(stringResource(DesignR.string.scanner_item_name_hint)) },
-                                textStyle = MaterialTheme.typography.bodyLarge,
-                                singleLine = true,
+                                label = stringResource(DesignR.string.scanner_item_name_hint),
                                 modifier = Modifier.weight(1.4f),
                             )
-                            OutlinedTextField(
+                            PosOutlinedTextField(
                                 value = newRate,
                                 onValueChange = { newRate = it.filter { c -> c.isDigit() } },
-                                placeholder = { Text(stringResource(DesignR.string.scanner_item_price_hint)) },
-                                textStyle = MaterialTheme.typography.bodyLarge,
+                                label = stringResource(DesignR.string.scanner_item_price_hint),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
                                 modifier = Modifier.weight(0.8f),
                             )
                         }
@@ -495,55 +610,7 @@ fun BarcodeScannerSheet(
                 }
             }
 
-            // Manual Barcode Fallback Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = manualBarcode,
-                    onValueChange = { manualBarcode = it.filter { ch -> ch.isDigit() } },
-                    placeholder = { Text(stringResource(DesignR.string.scanner_manual_hint)) },
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                    singleLine = true,
-                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (manualBarcode.isNotBlank()) {
-                                onBarcodeScanned(manualBarcode)
-                                manualBarcode = ""
-                            }
-                        },
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 44.dp)
-                        .testTag(PosTestTags.SCANNER_MANUAL_INPUT),
-                )
-                Button(
-                    onClick = {
-                        if (manualBarcode.isNotBlank()) {
-                            onBarcodeScanned(manualBarcode)
-                            manualBarcode = ""
-                        }
-                    },
-                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(PosTestTags.SCANNER_MANUAL_ADD),
-                ) {
-                    Text(
-                        text = stringResource(DesignR.string.add),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
+
         }
     }
 }

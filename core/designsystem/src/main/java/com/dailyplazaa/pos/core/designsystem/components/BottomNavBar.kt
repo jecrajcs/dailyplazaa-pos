@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dailyplazaa.pos.core.designsystem.R
 
@@ -37,9 +39,10 @@ enum class PosTab(
     val icon: ImageVector,
     val testTag: String,
 ) {
-    BILL("billing", R.string.tab_bill, androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ReceiptLong, PosTestTags.TAB_BILL),
-    BILL_BOOK("billbook", R.string.tab_bill_book, androidx.compose.material.icons.Icons.AutoMirrored.Outlined.MenuBook, PosTestTags.TAB_BILL_BOOK),
-    SETTINGS("settings", R.string.tab_settings, androidx.compose.material.icons.Icons.Outlined.Settings, PosTestTags.TAB_SETTINGS),
+    BILL("billing", R.string.tab_bill, PosIcons.ReceiptIndianRupee, PosTestTags.TAB_BILL),
+    BILL_BOOK("billbook", R.string.tab_bill_book, PosIcons.BookText, PosTestTags.TAB_BILL_BOOK),
+    CUSTOMERS("customers", R.string.tab_customers, PosIcons.Users, PosTestTags.TAB_CUSTOMERS),
+    SETTINGS("settings", R.string.tab_settings, PosIcons.Settings, PosTestTags.TAB_SETTINGS),
 }
 
 @Composable
@@ -47,6 +50,7 @@ fun BottomNavBar(
     selectedTab: PosTab,
     onSelectTab: (PosTab) -> Unit,
     modifier: Modifier = Modifier,
+    hasCustomerAlert: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -58,7 +62,7 @@ fun BottomNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
+                .height(58.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PosTab.entries.forEach { tab ->
@@ -71,7 +75,7 @@ fun BottomNavBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(54.dp)
+                        .height(58.dp)
                         .clickable { onSelectTab(tab) }
                         .testTag(tab.testTag),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -92,19 +96,32 @@ fun BottomNavBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = stringResource(tab.labelRes),
-                            tint = contentColor,
-                            modifier = Modifier
-                                .padding(bottom = 2.dp)
-                                .size(20.dp),
-                        )
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = stringResource(tab.labelRes),
+                                tint = contentColor,
+                                modifier = Modifier
+                                    .padding(bottom = 2.dp)
+                                    .size(20.dp),
+                            )
+                            if (tab == PosTab.CUSTOMERS && hasCustomerAlert) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = 3.dp, y = (-1).dp)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.error),
+                                )
+                            }
+                        }
                         Text(
                             text = stringResource(tab.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = contentColor,
                             maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

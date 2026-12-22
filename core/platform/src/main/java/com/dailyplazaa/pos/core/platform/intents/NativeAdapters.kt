@@ -146,6 +146,8 @@ class AndroidLocationAdapter @Inject constructor(
                     cityState = cityState.ifBlank { "Gwalior, MP" },
                     pincode = pin.ifBlank { "474001" },
                     status = LocationLookupStatus.CAPTURED,
+                    latitude = loc.latitude,
+                    longitude = loc.longitude,
                 )
             }.getOrElse { err ->
                 if (err is SecurityException) {

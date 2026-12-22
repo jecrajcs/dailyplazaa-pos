@@ -8,7 +8,9 @@ object PosTestTags {
 
     const val TAB_BILL = "tab_bill"
     const val TAB_BILL_BOOK = "tab_bill_book"
+    const val TAB_CUSTOMERS = "tab_customers"
     const val TAB_SETTINGS = "tab_settings"
+    const val CUSTOMERS_SCREEN = "customers_screen"
 
     const val GLOBAL_VOICE_FAB = "global_voice_fab"
 

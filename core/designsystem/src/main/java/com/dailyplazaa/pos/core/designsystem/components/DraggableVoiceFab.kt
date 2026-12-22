@@ -1,6 +1,14 @@
 package com.dailyplazaa.pos.core.designsystem.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +25,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,14 +57,15 @@ import kotlin.math.roundToInt
 
 /**
  * Root app-level topmost overlay Voice AI FAB.
- * Anchors bottom-right above BottomNavBar (or above CheckoutDock when visible on Billing).
- * Once dragged > 6.dp, locks and persists the user's dropped (x, y) offset across screens.
+ * Stays floating OUTSIDE bottom sheets at the exact same dragged/default position and
+ * smoothly morphs between Speak (Mic) and Pause (Red) while Voice Assistant is listening.
  */
 @Composable
 fun DraggableVoiceFab(
     checkoutDockVisible: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isListening: Boolean = false,
 ) {
     val ext = MaterialTheme.extendedColors
     val density = LocalDensity.current
@@ -68,6 +77,22 @@ fun DraggableVoiceFab(
     val defaultBottomOffsetDp by animateDpAsState(
         targetValue = if (checkoutDockVisible) 204.dp else 68.dp,
         label = "voiceFabBottomOffset",
+    )
+
+    val startColor by animateColorAsState(
+        targetValue = if (isListening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        animationSpec = tween(220),
+        label = "voiceFabStartColor",
+    )
+    val midColor by animateColorAsState(
+        targetValue = if (isListening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+        animationSpec = tween(220),
+        label = "voiceFabMidColor",
+    )
+    val endColor by animateColorAsState(
+        targetValue = if (isListening) ext.errorDark else ext.info,
+        animationSpec = tween(220),
+        label = "voiceFabEndColor",
     )
 
     var hasUserDragged by remember { mutableStateOf(false) }
@@ -101,15 +126,7 @@ fun DraggableVoiceFab(
                 .size(fabSize)
                 .shadow(elevation = 10.dp, shape = CircleShape)
                 .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary,
-                            MaterialTheme.colorScheme.secondary,
-                            ext.info,
-                        ),
-                    ),
-                )
+                .background(Brush.linearGradient(listOf(startColor, midColor, endColor)))
                 .border(2.dp, Color.White.copy(alpha = 0.75f), CircleShape)
                 .pointerInput(minXPx, maxXPx, minYPx, maxYPx, defaultX, defaultY) {
                     detectDragGestures(
@@ -139,22 +156,35 @@ fun DraggableVoiceFab(
                 .testTag(PosTestTags.GLOBAL_VOICE_FAB),
             contentAlignment = Alignment.Center,
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Mic,
-                    contentDescription = stringResource(R.string.speak),
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(
-                    text = stringResource(R.string.speak),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = Color.White,
-                    maxLines = 1,
-                )
+            AnimatedContent(
+                targetState = isListening,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.8f, animationSpec = tween(180)))
+                        .togetherWith(fadeOut(tween(140)) + scaleOut(targetScale = 0.8f, animationSpec = tween(140)))
+                },
+                label = "voiceFabContentMorph",
+            ) { listeningNow ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = if (listeningNow) Icons.Rounded.Pause else PosIcons.Mic,
+                        contentDescription = stringResource(
+                            if (listeningNow) R.string.voice_pause_short else R.string.speak,
+                        ),
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            if (listeningNow) R.string.voice_pause_short else R.string.speak,
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = Color.White,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

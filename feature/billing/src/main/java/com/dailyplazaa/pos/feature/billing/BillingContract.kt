@@ -1,6 +1,7 @@
 package com.dailyplazaa.pos.feature.billing
 
 import com.dailyplazaa.pos.core.domain.model.AppRoute
+import com.dailyplazaa.pos.core.domain.model.Bill
 import com.dailyplazaa.pos.core.domain.model.CartItem
 import com.dailyplazaa.pos.core.domain.model.CatalogItem
 import com.dailyplazaa.pos.core.domain.model.Customer
@@ -8,11 +9,21 @@ import com.dailyplazaa.pos.core.domain.model.PaymentMode
 import com.dailyplazaa.pos.core.domain.model.SplitPaymentDraft
 import com.dailyplazaa.pos.core.domain.rules.PricingRules
 
+data class CustomerCreditStats(
+    val totalUdhaar: Int = 0,
+    val isOverdue: Boolean = false,
+    val maxReminders: Int = 0,
+) {
+    val isCreditBlocked: Boolean
+        get() = totalUdhaar > 0 && maxReminders >= Bill.MAX_REMINDERS
+}
+
 data class BillingUiState(
     val searchQuery: String = "",
     val catalog: List<CatalogItem> = emptyList(),
     val filteredCatalog: List<CatalogItem> = emptyList(),
     val customers: List<Customer> = emptyList(),
+    val customerStats: Map<String, CustomerCreditStats> = emptyMap(),
     val blockedCustomerIds: Set<String> = emptySet(),
     val cart: List<CartItem> = emptyList(),
     val discount: Int = 0,
@@ -25,6 +36,8 @@ data class BillingUiState(
     val showSplitSheet: Boolean = false,
     val renameLineTarget: CartItem? = null,
     val splitDraft: SplitPaymentDraft = SplitPaymentDraft(),
+    val parsedPreviewItems: List<CartItem> = emptyList(),
+    val editingCartLineId: String? = null,
 ) {
     val subtotal: Int get() = PricingRules.cartSubtotal(cart)
     val netTotal: Int get() = PricingRules.netTotal(subtotal, discount)
@@ -37,6 +50,7 @@ sealed interface BillingIntent {
     data object AddAmountFromSearch : BillingIntent
     data class AddCatalogItem(val item: CatalogItem) : BillingIntent
     data class UpdateCartQty(val lineId: String, val delta: Int) : BillingIntent
+    data class RemoveCartItem(val lineId: String) : BillingIntent
     data class RequestRename(val item: CartItem?) : BillingIntent
     data class ConfirmRename(val lineId: String, val newName: String) : BillingIntent
     data class OpenScanner(val open: Boolean) : BillingIntent
@@ -53,10 +67,17 @@ sealed interface BillingIntent {
         val role: String,
         val ageGroup: String,
     ) : BillingIntent
+    data class UpdateCustomer(val customer: Customer) : BillingIntent
     data class OpenSplitSheet(val open: Boolean) : BillingIntent
     data class PayNow(val mode: PaymentMode) : BillingIntent
     data class SaveSplitBill(val draft: SplitPaymentDraft) : BillingIntent
     data class ExecuteVoiceCommand(val command: String, val activeRoute: AppRoute) : BillingIntent
+    data class AddConfirmedVoiceItems(val items: List<CartItem>) : BillingIntent
+    data object ParseSearchTextToPreview : BillingIntent
+    data class UpdateParsedPreview(val items: List<CartItem>) : BillingIntent
+    data object ConfirmParsedPreview : BillingIntent
+    data object DismissParsedPreview : BillingIntent
+    data class OpenEditCartItemSheet(val item: CartItem) : BillingIntent
 }
 
 sealed interface BillingEffect {
@@ -65,6 +86,7 @@ sealed interface BillingEffect {
     data class ShowBarcodeNotFound(val barcode: String) : BillingEffect
     data class ShowMessageToast(val message: String) : BillingEffect
     data class ShowCustomerBlocked(val customerName: String) : BillingEffect
+    data class ShowCustomerPhoneRequiredForCredit(val customerName: String) : BillingEffect
     data object RequestNotificationPermissionForCredit : BillingEffect
     data object RequestCameraPermissionForScanner : BillingEffect
 }

@@ -59,7 +59,7 @@ interface ShopDao {
 
 @Dao
 interface CatalogDao {
-    @Query("SELECT * FROM catalog_items ORDER BY name ASC")
+    @Query("SELECT * FROM catalog_items ORDER BY rowid DESC")
     fun observeAll(): Flow<List<CatalogItemEntity>>
 
     @Query("SELECT * FROM catalog_items WHERE barcode = :barcode LIMIT 1")
@@ -91,6 +91,9 @@ interface CustomerDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(customers: List<CustomerEntity>)
+
+    @Query("UPDATE customers SET last_visit_at = :timestamp WHERE customer_id = :customerId")
+    suspend fun updateLastVisit(customerId: String, timestamp: Long)
 
     @Query("DELETE FROM customers")
     suspend fun deleteAll()
@@ -167,7 +170,7 @@ interface BillDao {
         INNER JOIN bills b ON b.bill_id = bi.bill_id
         WHERE b.status = 'ACTIVE'
         GROUP BY bi.item_name
-        ORDER BY qty DESC
+        ORDER BY qty DESC, revenue DESC
         LIMIT :limit
         """,
     )
@@ -175,15 +178,19 @@ interface BillDao {
 
     @Query(
         """
-        SELECT bi.item_name AS itemName,
+        SELECT TRIM(bi.item_name) AS itemName,
                bi.rate AS rate,
-               SUM(bi.qty) AS soldCount
+               SUM(MAX(0, bi.qty - bi.returned_qty)) AS soldCount
         FROM bill_items bi
         INNER JOIN bills b ON b.bill_id = bi.bill_id
         WHERE b.status = 'ACTIVE'
-          AND bi.item_id IS NULL
-          AND bi.item_name NOT IN (SELECT name FROM catalog_items)
-        GROUP BY bi.item_name, bi.rate
+          AND TRIM(bi.item_name) != ''
+          AND (
+            (bi.item_id IS NULL AND LOWER(TRIM(bi.item_name)) IN ('general item', 'सामान्य आइटम'))
+            OR LOWER(TRIM(bi.item_name)) NOT IN (SELECT LOWER(TRIM(name)) FROM catalog_items)
+          )
+        GROUP BY LOWER(TRIM(bi.item_name)), bi.rate
+        HAVING soldCount > 0
         ORDER BY soldCount DESC
         """,
     )

@@ -48,7 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import com.dailyplazaa.pos.core.designsystem.components.PosDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
@@ -151,11 +151,11 @@ fun PermissionPreRequestDialog(
     val (tint, bg) = when (permission) {
         PosPermission.CAMERA -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.primaryContainer
         PosPermission.MICROPHONE -> MaterialTheme.colorScheme.secondary to ext.secondaryContainer
-        PosPermission.LOCATION -> ext.successDark to ext.successContainer
-        PosPermission.NOTIFICATIONS -> ext.warningDark to ext.warningContainer
+        PosPermission.LOCATION -> ext.warning to ext.warningContainer
+        PosPermission.NOTIFICATIONS -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.errorContainer
     }
 
-    Dialog(
+    PosDialog(
         onDismissRequest = onNotNow,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -171,7 +171,7 @@ fun PermissionPreRequestDialog(
                 .testTag(PosTestTags.PERMISSION_DIALOG),
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Column(
@@ -220,15 +220,15 @@ fun PermissionPreRequestDialog(
                 ) {
                     OutlinedButton(
                         onClick = onNotNow,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, ext.errorBorderStrong),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
                             contentColor = ext.errorDark,
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag(PosTestTags.PERMISSION_NOT_NOW),
                     ) {
                         Icon(
@@ -246,14 +246,14 @@ fun PermissionPreRequestDialog(
 
                     Button(
                         onClick = onContinue,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = Color.White,
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag(PosTestTags.PERMISSION_CONTINUE),
                     ) {
                         Text(

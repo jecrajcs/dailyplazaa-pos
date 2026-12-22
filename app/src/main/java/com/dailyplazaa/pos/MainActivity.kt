@@ -54,6 +54,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.BottomNavBar
 import com.dailyplazaa.pos.core.designsystem.components.DraggableVoiceFab
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.dailyplazaa.pos.core.designsystem.components.clearFocusOnOutsideTap
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.zIndex
+import com.dailyplazaa.pos.core.designsystem.components.LocalActiveSheetDepth
+import com.dailyplazaa.pos.core.designsystem.components.LocalPosSnackbarHostState
 import com.dailyplazaa.pos.core.designsystem.components.PosSnackbarHost
 import com.dailyplazaa.pos.core.designsystem.components.PosTab
 import com.dailyplazaa.pos.core.designsystem.components.TopShopAppBar
@@ -73,6 +82,11 @@ import com.dailyplazaa.pos.feature.billing.BillingIntent
 import com.dailyplazaa.pos.feature.billing.BillingScreen
 import com.dailyplazaa.pos.feature.billing.BillingViewModel
 import com.dailyplazaa.pos.feature.billing.GlobalVoiceSheet
+import com.dailyplazaa.pos.feature.customers.CustomerFilter
+import com.dailyplazaa.pos.feature.customers.CustomersEffect
+import com.dailyplazaa.pos.feature.customers.CustomersIntent
+import com.dailyplazaa.pos.feature.customers.CustomersScreen
+import com.dailyplazaa.pos.feature.customers.CustomersViewModel
 import com.dailyplazaa.pos.feature.hisaab.HisaabSheet
 import com.dailyplazaa.pos.feature.hisaab.HisaabViewModel
 import com.dailyplazaa.pos.feature.settings.SettingsEffect
@@ -108,15 +122,18 @@ private fun DailyPlazaPosApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val activeSheetDepth = remember { mutableIntStateOf(0) }
 
     val billingVm: BillingViewModel = hiltViewModel()
     val billBookVm: BillBookViewModel = hiltViewModel()
+    val customersVm: CustomersViewModel = hiltViewModel()
     val hisaabVm: HisaabViewModel = hiltViewModel()
     val shopVm: ShopViewModel = hiltViewModel()
     val settingsVm: SettingsViewModel = hiltViewModel()
 
     val billingState by billingVm.uiState.collectAsStateWithLifecycle()
     val billBookState by billBookVm.uiState.collectAsStateWithLifecycle()
+    val customersState by customersVm.uiState.collectAsStateWithLifecycle()
     val hisaabState by hisaabVm.uiState.collectAsStateWithLifecycle()
     val shopState by shopVm.uiState.collectAsStateWithLifecycle()
     val settingsState by settingsVm.uiState.collectAsStateWithLifecycle()
@@ -125,6 +142,8 @@ private fun DailyPlazaPosApp() {
     var selectedTab by rememberSaveable { mutableStateOf(PosTab.BILL) }
     var showHisaabSheet by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
+    var isVoiceListening by remember { mutableStateOf(false) }
+    var voiceFabToggleSignal by remember { mutableIntStateOf(0) }
     var showPhotoSourceSheet by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingPermission by remember { mutableStateOf<PosPermission?>(null) }
@@ -192,14 +211,18 @@ private fun DailyPlazaPosApp() {
         billingVm.effects.collect { effect ->
             when (effect) {
                 is BillingEffect.ShowBillSavedSnackbar -> {
-                    val res = snackbarHostState.showSnackbar(
-                        message = context.getString(DesignR.string.bill_saved_toast, effect.billNo, effect.total),
-                        actionLabel = viewLabel,
-                        duration = SnackbarDuration.Short,
-                    )
-                    if (res == SnackbarResult.ActionPerformed) {
-                        selectedTab = PosTab.BILL_BOOK
-                        currentRoute = AppRoute.BILL_BOOK
+                    showHisaabSheet = true
+                    scope.launch {
+                        val res = snackbarHostState.showSnackbar(
+                            message = context.getString(DesignR.string.bill_saved_toast, effect.billNo, effect.total),
+                            actionLabel = viewLabel,
+                            duration = SnackbarDuration.Short,
+                        )
+                        if (res == SnackbarResult.ActionPerformed) {
+                            showHisaabSheet = false
+                            selectedTab = PosTab.BILL_BOOK
+                            currentRoute = AppRoute.BILL_BOOK
+                        }
                     }
                 }
                 is BillingEffect.ShowScannedToast -> {
@@ -211,6 +234,9 @@ private fun DailyPlazaPosApp() {
                 is BillingEffect.ShowMessageToast -> showPosToast(context, effect.message)
                 is BillingEffect.ShowCustomerBlocked -> {
                     showPosToast(context, context.getString(DesignR.string.customer_blocked_toast, effect.customerName))
+                }
+                is BillingEffect.ShowCustomerPhoneRequiredForCredit -> {
+                    showPosToast(context, context.getString(DesignR.string.udhaar_mobile_required_toast, effect.customerName))
                 }
                 BillingEffect.RequestNotificationPermissionForCredit -> {
                     if (!PosPermissionManager.isGranted(context, PosPermission.NOTIFICATIONS) &&
@@ -236,6 +262,20 @@ private fun DailyPlazaPosApp() {
                 is BillBookEffect.BillVoided -> context.getString(DesignR.string.bill_voided_toast, effect.billNo)
                 BillBookEffect.NoPhone -> context.getString(DesignR.string.no_phone_available)
                 BillBookEffect.AppUnavailable -> context.getString(DesignR.string.app_not_available)
+            }
+            showPosToast(context, msg)
+        }
+    }
+    LaunchedEffect(Unit) {
+        customersVm.effects.collect { effect ->
+            val msg = when (effect) {
+                is CustomersEffect.CustomerAdded -> context.getString(DesignR.string.customer_added_toast, effect.name)
+                is CustomersEffect.CustomerUpdated -> context.getString(DesignR.string.customer_updated_toast, effect.name)
+                is CustomersEffect.CustomerVerified -> context.getString(DesignR.string.customers_verified_toast, effect.name)
+                is CustomersEffect.DueSettled -> context.getString(DesignR.string.due_settled_toast, effect.amount)
+                is CustomersEffect.ReminderSent -> context.getString(DesignR.string.customers_reminder_sent_toast, effect.customerName)
+                CustomersEffect.NoPhone -> context.getString(DesignR.string.no_phone_available)
+                CustomersEffect.AppUnavailable -> context.getString(DesignR.string.app_not_available)
             }
             showPosToast(context, msg)
         }
@@ -269,8 +309,12 @@ private fun DailyPlazaPosApp() {
     val isShopScreen = currentRoute == AppRoute.SHOP_PROFILE
     val checkoutDockVisible = currentRoute == AppRoute.BILLING && billingState.cart.isNotEmpty()
 
-    // Root Box hosts Scaffold + Global DraggableVoiceFab strictly above every screen and bar
-    Box(modifier = Modifier.fillMaxSize()) {
+    CompositionLocalProvider(
+        LocalPosSnackbarHostState provides snackbarHostState,
+        LocalActiveSheetDepth provides activeSheetDepth,
+    ) {
+    // Root Box hosts Scaffold + Global DraggableVoiceFab + Topmost Snackbar overlay
+    Box(modifier = Modifier.fillMaxSize().clearFocusOnOutsideTap()) {
         Scaffold(
             topBar = {
                 if (!isShopScreen) {
@@ -288,18 +332,19 @@ private fun DailyPlazaPosApp() {
                 if (!isShopScreen) {
                     BottomNavBar(
                         selectedTab = selectedTab,
+                        hasCustomerAlert = customersState.overdueCount > 0,
                         onSelectTab = { tab ->
                             selectedTab = tab
                             currentRoute = when (tab) {
                                 PosTab.BILL -> AppRoute.BILLING
                                 PosTab.BILL_BOOK -> AppRoute.BILL_BOOK
+                                PosTab.CUSTOMERS -> AppRoute.CUSTOMERS
                                 PosTab.SETTINGS -> AppRoute.SETTINGS
                             }
                         },
                     )
                 }
             },
-            snackbarHost = { PosSnackbarHost(hostState = snackbarHostState) },
         ) { innerPadding ->
             when (currentRoute) {
                 AppRoute.BILLING -> BillingScreen(
@@ -310,18 +355,35 @@ private fun DailyPlazaPosApp() {
                             billingVm.onIntent(BillingIntent.OpenScanner(true))
                         }
                     },
-                    onRequestVoice = { showVoiceSheet = true },
+                    onRequestVoice = {
+                        if (PosPermissionManager.isGranted(context, PosPermission.MICROPHONE)) {
+                            showVoiceSheet = true
+                        } else {
+                            requestPermissionFlow(PosPermission.MICROPHONE) { showVoiceSheet = true }
+                        }
+                    },
                     onRequestCameraPermissionInSheet = {
                         requestPermissionFlow(PosPermission.CAMERA) {
                             billingVm.onIntent(BillingIntent.OpenScanner(true))
                         }
                     },
-                    modifier = Modifier.padding(innerPadding),
+                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
                 )
                 AppRoute.BILL_BOOK -> BillBookScreen(
                     state = billBookState,
                     onIntent = billBookVm::onIntent,
-                    modifier = Modifier.padding(innerPadding),
+                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
+                )
+                AppRoute.CUSTOMERS -> CustomersScreen(
+                    state = customersState,
+                    onIntent = customersVm::onIntent,
+                    onStartBillForCustomer = { cust ->
+                        billingVm.onIntent(BillingIntent.SelectCustomer(cust))
+                        selectedTab = PosTab.BILL
+                        currentRoute = AppRoute.BILLING
+                        showPosToast(context, context.getString(DesignR.string.customers_selected_for_bill_toast, cust.name))
+                    },
+                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
                 )
                 AppRoute.SETTINGS -> SettingsScreen(
                     state = settingsState,
@@ -333,7 +395,7 @@ private fun DailyPlazaPosApp() {
                     onResetDemoDb = settingsVm::resetDemoDatabase,
                     onWipeAll = settingsVm::wipeAll,
                     onOpenSupport = settingsVm::openSupportEmail,
-                    modifier = Modifier.padding(innerPadding),
+                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
                 )
                 AppRoute.SHOP_PROFILE -> ShopProfileScreen(
                     state = shopState,
@@ -342,6 +404,7 @@ private fun DailyPlazaPosApp() {
                         currentRoute = when (selectedTab) {
                             PosTab.BILL -> AppRoute.BILLING
                             PosTab.BILL_BOOK -> AppRoute.BILL_BOOK
+                            PosTab.CUSTOMERS -> AppRoute.CUSTOMERS
                             PosTab.SETTINGS -> AppRoute.SETTINGS
                         }
                     },
@@ -351,16 +414,93 @@ private fun DailyPlazaPosApp() {
                             shopVm.onIntent(ShopIntent.LookupLocation)
                         }
                     },
-                    modifier = Modifier.padding(innerPadding),
+                    modifier = Modifier.imePadding(),
                 )
             }
         }
 
-        // Global Root-Level Topmost Draggable Voice AI FAB (present on every tab & screen)
-        DraggableVoiceFab(
-            checkoutDockVisible = checkoutDockVisible,
-            onClick = { showVoiceSheet = true },
-        )
+        // In-window Voice Assistant Sheet (renders below DraggableVoiceFab so the SAME FAB stays outside & morphs Speak <-> Pause!)
+        if (showVoiceSheet) {
+            GlobalVoiceSheet(
+                activeRoute = currentRoute,
+                catalog = billingState.catalog,
+                hasMicPermission = PosPermissionManager.isGranted(context, PosPermission.MICROPHONE),
+                externalToggleSignal = voiceFabToggleSignal,
+                onListeningChange = { isVoiceListening = it },
+                onRequestMicPermission = {
+                    showVoiceSheet = false
+                    isVoiceListening = false
+                    requestPermissionFlow(PosPermission.MICROPHONE) { showVoiceSheet = true }
+                },
+                onPreviewBillingItems = { raw -> billingVm.previewVoiceItems(raw) },
+                onCheckVoiceCapability = { billingVm.checkVoiceParserCapability() },
+                onDownloadVoiceAiModel = { billingVm.downloadVoiceAiModel() },
+                onParseBillingItemsSmart = { raw, engine -> billingVm.parseVoiceItemsSmart(raw, engine) },
+                onConfirmBillingItems = { items -> billingVm.onIntent(BillingIntent.AddConfirmedVoiceItems(items)) },
+                onRunCommand = { cmd ->
+                    when (currentRoute) {
+                        AppRoute.BILLING -> billingVm.onIntent(BillingIntent.ExecuteVoiceCommand(cmd, currentRoute))
+                        AppRoute.BILL_BOOK -> {
+                            val lower = cmd.lowercase()
+                            when {
+                                lower.contains("credit") || lower.contains("उधार") -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.CREDIT))
+                                lower.contains("cash") || lower.contains("नकद") -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.CASH))
+                                lower.contains("upi") || lower.contains("यूपीआई") -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.UPI))
+                                else -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.ALL))
+                            }
+                        }
+                        AppRoute.CUSTOMERS -> {
+                            val lower = cmd.lowercase()
+                            when {
+                                lower.contains("overdue") || lower.contains("ओवरड्यू") -> customersVm.onIntent(CustomersIntent.SetFilter(CustomerFilter.OVERDUE))
+                                lower.contains("udhaar") || lower.contains("credit") || lower.contains("उधार") -> customersVm.onIntent(CustomersIntent.SetFilter(CustomerFilter.DUE))
+                                else -> customersVm.onIntent(CustomersIntent.SetFilter(CustomerFilter.ALL))
+                            }
+                        }
+                        AppRoute.SETTINGS -> Unit
+                        AppRoute.SHOP_PROFILE -> {
+                            val lower = cmd.lowercase()
+                            if (lower.contains("catalog")) shopVm.onIntent(ShopIntent.OpenCatalogSheet(true))
+                            else if (lower.contains("profit")) shopVm.onIntent(ShopIntent.OpenPurchasePriceSheet(true))
+                        }
+                    }
+                },
+                onDismiss = {
+                    showVoiceSheet = false
+                    isVoiceListening = false
+                },
+            )
+        }
+
+        // Global Root-Level Topmost Draggable Voice AI FAB (hidden on full-screen Shop Registration/Profile flow)
+        if (!isShopScreen) {
+            DraggableVoiceFab(
+                checkoutDockVisible = checkoutDockVisible && !showVoiceSheet,
+                isListening = showVoiceSheet && isVoiceListening,
+                onClick = {
+                    if (showVoiceSheet) {
+                        voiceFabToggleSignal += 1
+                    } else if (PosPermissionManager.isGranted(context, PosPermission.MICROPHONE)) {
+                        showVoiceSheet = true
+                    } else {
+                        requestPermissionFlow(PosPermission.MICROPHONE) { showVoiceSheet = true }
+                    }
+                },
+            )
+        }
+
+        // Always-in-front bottom notification host (above FABs & bars; handed off to PosModalBottomSheet when a sheet is open)
+        if (activeSheetDepth.intValue == 0) {
+            PosSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(bottom = 12.dp)
+                    .zIndex(1000f),
+            )
+        }
     }
 
     // Hisaab Ledger Sheet
@@ -381,38 +521,7 @@ private fun DailyPlazaPosApp() {
         )
     }
 
-    // Context-Aware Global Voice AI Sheet
-    if (showVoiceSheet) {
-        GlobalVoiceSheet(
-            activeRoute = currentRoute,
-            hasMicPermission = PosPermissionManager.isGranted(context, PosPermission.MICROPHONE),
-            onRequestMicPermission = {
-                showVoiceSheet = false
-                requestPermissionFlow(PosPermission.MICROPHONE) { showVoiceSheet = true }
-            },
-            onRunCommand = { cmd ->
-                when (currentRoute) {
-                    AppRoute.BILLING -> billingVm.onIntent(BillingIntent.ExecuteVoiceCommand(cmd, currentRoute))
-                    AppRoute.BILL_BOOK -> {
-                        val lower = cmd.lowercase()
-                        when {
-                            lower.contains("credit") || lower.contains("उधार") -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.CREDIT))
-                            lower.contains("cash") || lower.contains("नकद") -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.CASH))
-                            lower.contains("upi") || lower.contains("यूपीआई") -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.UPI))
-                            else -> billBookVm.onIntent(BillBookIntent.SetFilter(BillFilter.ALL))
-                        }
-                    }
-                    AppRoute.SETTINGS -> Unit
-                    AppRoute.SHOP_PROFILE -> {
-                        val lower = cmd.lowercase()
-                        if (lower.contains("catalog")) shopVm.onIntent(ShopIntent.OpenCatalogSheet(true))
-                        else if (lower.contains("profit")) shopVm.onIntent(ShopIntent.OpenPurchasePriceSheet(true))
-                    }
-                }
-            },
-            onDismiss = { showVoiceSheet = false },
-        )
-    }
+
 
     // Shop Photo Source Sheet: Camera (TakePicture + FileProvider) OR Gallery (PickVisualMedia)
     if (showPhotoSourceSheet) {
@@ -512,5 +621,6 @@ private fun DailyPlazaPosApp() {
                 }
             },
         )
+    }
     }
 }

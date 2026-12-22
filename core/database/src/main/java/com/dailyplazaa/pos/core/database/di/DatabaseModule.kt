@@ -23,7 +23,14 @@ object DatabaseModule {
             context,
             DailyPlazaPosDatabase::class.java,
             DailyPlazaPosDatabase.DB_NAME,
-        ).build()
+        )
+            .addMigrations(
+                DailyPlazaPosDatabase.MIGRATION_1_2,
+                DailyPlazaPosDatabase.MIGRATION_2_3,
+                DailyPlazaPosDatabase.MIGRATION_3_4,
+                DailyPlazaPosDatabase.MIGRATION_4_5,
+            )
+            .build()
 }
 
 @Module

@@ -13,21 +13,37 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import com.dailyplazaa.pos.core.designsystem.components.PosEmptyState
+import com.dailyplazaa.pos.core.designsystem.components.PosFilterChip
+import com.dailyplazaa.pos.core.designsystem.components.PosFilterChipTone
+import com.dailyplazaa.pos.core.designsystem.components.PosIcons
+import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
+import com.dailyplazaa.pos.core.designsystem.components.WhatsAppVectorIcon
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.PhoneInTalk
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.automirrored.rounded.Message
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.ui.window.Dialog
+import com.dailyplazaa.pos.core.designsystem.components.PosDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +79,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosQuantityStepper
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
@@ -105,45 +123,37 @@ fun BillBookScreen(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FilterChipButton(
+                    PosFilterChip(
                         label = stringResource(DesignR.string.filter_all, state.allCount),
                         active = state.filter == BillFilter.ALL,
-                        activeBg = MaterialTheme.colorScheme.inverseSurface,
-                        inactiveBg = MaterialTheme.colorScheme.surface,
-                        inactiveText = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tone = PosFilterChipTone.NEUTRAL,
                         onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.ALL)) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag(PosTestTags.BILLBOOK_FILTER_ALL),
                     )
-                    FilterChipButton(
+                    PosFilterChip(
                         label = stringResource(DesignR.string.filter_credit, state.creditCount),
                         active = state.filter == BillFilter.CREDIT,
-                        activeBg = MaterialTheme.colorScheme.error,
-                        inactiveBg = MaterialTheme.colorScheme.errorContainer,
-                        inactiveText = ext.errorDark,
+                        tone = PosFilterChipTone.ERROR,
                         onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.CREDIT)) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag(PosTestTags.BILLBOOK_FILTER_CREDIT),
                     )
-                    FilterChipButton(
+                    PosFilterChip(
                         label = stringResource(DesignR.string.filter_cash, state.cashCount),
                         active = state.filter == BillFilter.CASH,
-                        activeBg = ext.success,
-                        inactiveBg = ext.successContainer,
-                        inactiveText = ext.successDark,
+                        tone = PosFilterChipTone.SUCCESS,
                         onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.CASH)) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag(PosTestTags.BILLBOOK_FILTER_CASH),
                     )
-                    FilterChipButton(
+                    PosFilterChip(
                         label = stringResource(DesignR.string.filter_upi, state.upiCount),
                         active = state.filter == BillFilter.UPI,
-                        activeBg = MaterialTheme.colorScheme.primary,
-                        inactiveBg = MaterialTheme.colorScheme.primaryContainer,
-                        inactiveText = MaterialTheme.colorScheme.primary,
+                        tone = PosFilterChipTone.PRIMARY,
                         onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.UPI)) },
                         modifier = Modifier
                             .weight(1f)
@@ -156,22 +166,61 @@ fun BillBookScreen(
 
         // Region 3B — Scrollable Bill List
         if (state.filteredBills.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+            val emptyIcon = when (state.filter) {
+                BillFilter.ALL -> PosIcons.BookText
+                BillFilter.CREDIT -> PosIcons.Clock
+                BillFilter.CASH -> PosIcons.Banknote
+                BillFilter.UPI -> PosIcons.QrCode
+            }
+            val emptyTint = when (state.filter) {
+                BillFilter.ALL, BillFilter.UPI -> MaterialTheme.colorScheme.primary
+                BillFilter.CREDIT -> ext.errorDark
+                BillFilter.CASH -> ext.successDark
+            }
+            val emptyContainer = when (state.filter) {
+                BillFilter.ALL, BillFilter.UPI -> MaterialTheme.colorScheme.primaryContainer
+                BillFilter.CREDIT -> MaterialTheme.colorScheme.errorContainer
+                BillFilter.CASH -> ext.successContainer
+            }
+            val emptyBorder = when (state.filter) {
+                BillFilter.ALL, BillFilter.UPI -> ext.primaryBorder
+                BillFilter.CREDIT -> ext.errorBorder
+                BillFilter.CASH -> ext.successBorder
+            }
+            PosEmptyState(
+                icon = emptyIcon,
+                title = stringResource(DesignR.string.empty_bills_title),
+                subtitle = stringResource(DesignR.string.empty_bills_subtitle),
+                iconTint = emptyTint,
+                iconContainerColor = emptyContainer,
+                iconBorderColor = emptyBorder,
+                modifier = Modifier.weight(1f),
             ) {
-                Text(
-                    text = stringResource(DesignR.string.empty_bills_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = stringResource(DesignR.string.empty_bills_subtitle),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(
+                        Triple(PosIcons.Banknote, ext.successDark, ext.successContainer),
+                        Triple(PosIcons.QrCode, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer),
+                        Triple(PosIcons.ReceiptIndianRupee, ext.warningDark, ext.warningContainer),
+                    ).forEach { (ic, tint, bg) ->
+                        Surface(
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            color = bg,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = ic,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         } else {
             LazyColumn(
@@ -229,39 +278,6 @@ fun BillBookScreen(
 }
 
 @Composable
-private fun FilterChipButton(
-    label: String,
-    active: Boolean,
-    activeBg: Color,
-    inactiveBg: Color,
-    inactiveText: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-        color = if (active) activeBg else inactiveBg,
-        border = BorderStroke(1.dp, if (active) activeBg else MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.defaultMinSize(minHeight = 44.dp),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = if (active) Color.White else inactiveText,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 private fun BillCard(
     bill: Bill,
     expanded: Boolean,
@@ -280,19 +296,35 @@ private fun BillCard(
     val isCancelled = bill.status == BillStatus.CANCELLED
     val isOverdue = bill.isOverdue(nowEpoch)
     val timeLabel = remember(bill.createdAt) {
-        SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(bill.createdAt))
+        SimpleDateFormat("dd MMM, h:mm a", Locale.getDefault()).format(Date(bill.createdAt)).lowercase(Locale.getDefault())
     }
     val customerLabel = bill.customerName ?: stringResource(DesignR.string.walk_in_customer)
     val reminderMsg = stringResource(DesignR.string.reminder_message_template, customerLabel, bill.billNo, bill.udhaarAmt, shopName)
     val shareItems = bill.items.joinToString("\n") { "- ${it.itemName} ×${it.qty} = ₹${it.lineTotal}" }
     val shareText = stringResource(DesignR.string.share_bill_template, bill.billNo, shopName, shareItems, bill.netTotal, bill.mode.name)
 
-    val (modeBg, modeFg, modeLabel) = when (bill.mode) {
-        PaymentMode.CASH -> Triple(ext.successContainer, ext.successDark, stringResource(DesignR.string.pay_cash))
-        PaymentMode.UPI -> Triple(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, stringResource(DesignR.string.pay_upi))
-        PaymentMode.CREDIT -> Triple(MaterialTheme.colorScheme.errorContainer, ext.errorDark, stringResource(DesignR.string.pay_credit))
-        PaymentMode.SPLIT -> Triple(ext.warningContainer, ext.warningDark, stringResource(DesignR.string.pay_split))
+    val cashWord = stringResource(DesignR.string.pay_cash)
+    val upiWord = stringResource(DesignR.string.pay_upi)
+    val creditWord = stringResource(DesignR.string.pay_credit)
+    val splitBreakdown = buildList {
+        if (bill.cashAmt > 0) add("$cashWord ₹${bill.cashAmt}")
+        if (bill.upiAmt > 0) add("$upiWord ₹${bill.upiAmt}")
+        if (bill.udhaarAmt > 0) add("$creditWord ₹${bill.udhaarAmt}")
+    }.joinToString(" + ").ifBlank { stringResource(DesignR.string.pay_split) }
+
+    val (modeBg, modeBorder, modeFg) = when (bill.mode) {
+        PaymentMode.CASH -> Triple(ext.successContainer, ext.successBorder, ext.successDark)
+        PaymentMode.UPI -> Triple(MaterialTheme.colorScheme.primaryContainer, ext.primaryBorder, MaterialTheme.colorScheme.primary)
+        PaymentMode.CREDIT -> Triple(MaterialTheme.colorScheme.errorContainer, ext.errorBorder, ext.errorDark)
+        PaymentMode.SPLIT -> Triple(ext.warningContainer, ext.warningBorder, ext.warningDark)
     }
+    val modeLabel = when (bill.mode) {
+        PaymentMode.CASH -> cashWord
+        PaymentMode.UPI -> upiWord
+        PaymentMode.CREDIT -> creditWord
+        PaymentMode.SPLIT -> splitBreakdown
+    }
+    val totalPieces = bill.items.sumOf { it.qty }
 
     Surface(
         shape = RoundedCornerShape(DailyPlazaRadii.xxl),
@@ -324,21 +356,28 @@ private fun BillCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(DailyPlazaRadii.md))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        Surface(
+                            shape = RoundedCornerShape(DailyPlazaRadii.md),
+                            color = Color(0xFFF1F5F9),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             Text(
                                 text = "#${bill.billNo}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                ),
+                                color = ext.onSurfaceStrong,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
                         Text(
                             text = customerLabel,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -365,26 +404,47 @@ private fun BillCard(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(DailyPlazaRadii.md))
-                            .background(modeBg)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
                     ) {
+                        Surface(
+                            shape = RoundedCornerShape(DailyPlazaRadii.md),
+                            color = modeBg,
+                            border = BorderStroke(1.dp, modeBorder),
+                        ) {
+                            Text(
+                                text = if (isCancelled) stringResource(DesignR.string.bill_status_cancelled) else modeLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = modeFg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                         Text(
-                            text = if (isCancelled) stringResource(DesignR.string.bill_status_cancelled) else modeLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = modeFg,
+                            text = timeLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
-                    Text(
-                        text = timeLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ext.onSurfaceMuted,
-                    )
+                    if (bill.discount > 0 && !isCancelled) {
+                        Text(
+                            text = stringResource(DesignR.string.bill_discount_pill, bill.discount),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = ext.successDark,
+                            maxLines = 1,
+                        )
+                    }
                 }
 
                 if (bill.udhaarAmt > 0 && !isCancelled) {
@@ -402,16 +462,16 @@ private fun BillCard(
                             daysDiff != null -> stringResource(DesignR.string.due_in_days, daysDiff)
                             else -> stringResource(DesignR.string.due_today)
                         }
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (isOverdue) MaterialTheme.colorScheme.errorContainer else ext.warningContainer)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isOverdue) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, if (isOverdue) ext.errorBorder else MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             Text(
                                 text = badgeText,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isOverdue) ext.errorDark else ext.warningDark,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (isOverdue) ext.errorDark else ext.onSurfaceStrong,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
                         Text(
@@ -420,6 +480,57 @@ private fun BillCard(
                             color = ext.errorDark,
                         )
                     }
+                }
+            }
+
+            // 1B. Card Footer Summary + Expand Toggle Strip (high-contrast slate tint)
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (expanded) Color(0xFFE2E8F0) else Color(0xFFF1F5F9))
+                    .clickable(onClick = onToggleExpand)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = PosIcons.Package,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = stringResource(DesignR.string.items_pieces_summary, bill.items.size, totalPieces),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = ext.onSurfaceStrong,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(if (expanded) DesignR.string.hide_details else DesignR.string.view_details),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Icon(
+                        imageVector = if (expanded) PosIcons.ChevronUp else PosIcons.ChevronDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
 
@@ -491,21 +602,21 @@ private fun BillCard(
                     ) {
                         ReminderButton(
                             label = stringResource(DesignR.string.action_call),
-                            icon = Icons.Outlined.Call,
+                            icon = PosIcons.PhoneCall,
                             bg = MaterialTheme.colorScheme.primary,
                             onClick = { onSendReminder(ReminderChannel.CALL, reminderMsg) },
                             modifier = Modifier.weight(1f),
                         )
                         ReminderButton(
                             label = stringResource(DesignR.string.action_whatsapp),
-                            icon = Icons.Outlined.ChatBubbleOutline,
+                            icon = WhatsAppVectorIcon,
                             bg = ext.success,
                             onClick = { onSendReminder(ReminderChannel.WHATSAPP, reminderMsg) },
                             modifier = Modifier.weight(1f),
                         )
                         ReminderButton(
                             label = stringResource(DesignR.string.action_sms),
-                            icon = Icons.Outlined.Sms,
+                            icon = PosIcons.MessageSquareText,
                             bg = ext.info,
                             onClick = { onSendReminder(ReminderChannel.SMS, reminderMsg) },
                             modifier = Modifier.weight(1f),
@@ -521,28 +632,49 @@ private fun BillCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surface)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     bill.items.forEach { line ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(text = line.itemName, style = MaterialTheme.typography.labelLarge)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text(
+                                    text = line.itemName,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
                                 Text(
                                     text = "₹${line.rate} × ${line.qty}",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(text = "₹${line.lineTotal}", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = "₹${line.lineTotal}",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
                                 if (line.returnedQty > 0) {
                                     Text(
                                         text = stringResource(DesignR.string.returned_qty_badge, line.returnedQty),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = ext.errorDark,
                                     )
                                 }
@@ -579,23 +711,45 @@ private fun BillCard(
                         OutlinedButton(
                             onClick = { onShare(shareText) },
                             shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = ext.onSurfaceStrong,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 44.dp),
                         ) {
-                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(stringResource(DesignR.string.action_share), modifier = Modifier.padding(start = 4.dp), maxLines = 1)
+                            Icon(PosIcons.Share2, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = stringResource(DesignR.string.action_share),
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(start = 4.dp),
+                                maxLines = 1,
+                            )
                         }
                         if (returnsEnabled && !isCancelled) {
                             OutlinedButton(
                                 onClick = onReturn,
                                 shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                border = BorderStroke(1.dp, ext.warningBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = ext.warningContainer,
+                                    contentColor = ext.warningDark,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 44.dp),
                             ) {
-                                Icon(Icons.Outlined.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(stringResource(DesignR.string.action_return), modifier = Modifier.padding(start = 4.dp), maxLines = 1)
+                                Icon(PosIcons.RotateCcw, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = stringResource(DesignR.string.action_return),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                                    modifier = Modifier.padding(start = 4.dp),
+                                    maxLines = 1,
+                                )
                             }
                         }
                         if (!isCancelled) {
@@ -603,13 +757,22 @@ private fun BillCard(
                                 onClick = onVoid,
                                 shape = RoundedCornerShape(DailyPlazaRadii.xl),
                                 border = BorderStroke(1.dp, ext.errorBorderStrong),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = ext.errorDark),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = ext.errorDark,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 44.dp),
                             ) {
-                                Icon(Icons.Outlined.Block, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(stringResource(DesignR.string.action_void), modifier = Modifier.padding(start = 4.dp), maxLines = 1)
+                                Icon(PosIcons.Ban, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = stringResource(DesignR.string.action_void),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                                    modifier = Modifier.padding(start = 4.dp),
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
@@ -644,8 +807,9 @@ private fun ReminderButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettleDueDialog(
+fun SettleDueDialog(
     bill: Bill,
     minUnblockPct: Int,
     onConfirm: (PaymentMode, Int) -> Unit,
@@ -654,74 +818,160 @@ private fun SettleDueDialog(
     val ext = MaterialTheme.extendedColors
     var mode by remember { mutableStateOf(PaymentMode.CASH) }
     var amountInput by remember { mutableStateOf(bill.udhaarAmt.toString()) }
-    val amount = (amountInput.toIntOrNull() ?: 0).coerceIn(0, bill.udhaarAmt)
+    val rawAmount = amountInput.toIntOrNull() ?: 0
+    val validAmt = rawAmount in 1..bill.udhaarAmt
+    val isFull = rawAmount == bill.udhaarAmt
+    val pctNow = if (bill.udhaarAmt > 0) ((rawAmount.toDouble() / bill.udhaarAmt) * 100.0).toInt().coerceIn(0, 100) else 0
+    val remAfter = (bill.udhaarAmt - rawAmount).coerceAtLeast(0)
     val minRequired = PricingRules.minUnblockAmount(bill.udhaarAmt, minUnblockPct)
-    val unlocks = amount >= minRequired
+    val unlocks = validAmt && rawAmount >= minRequired
+    val customerLabel = bill.customerName ?: stringResource(DesignR.string.walk_in_customer)
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Card(
-            shape = RoundedCornerShape(DailyPlazaRadii.sheetTop),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
+    PosModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            // Header: Title + Subtitle + 44dp Close X button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
             ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = stringResource(DesignR.string.settle_due_title),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(DesignR.string.settle_due_subtitle, customerLabel, bill.billNo),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Text(
+                            text = "₹${bill.udhaarAmt}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = ext.errorDark,
+                            softWrap = false,
+                        )
+                    }
+                }
+                PosSheetCloseButton(onClick = onDismiss, destructive = true)
+            }
+
+            // Payment Mode Row (Cash / UPI with Lucide icons)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(PaymentMode.CASH, PaymentMode.UPI).forEach { opt ->
+                    val active = mode == opt
+                    val activeColor = if (opt == PaymentMode.CASH) ext.success else MaterialTheme.colorScheme.primary
+                    Surface(
+                        onClick = { mode = opt },
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        color = if (active) activeColor else Color(0xFFF8FAFC),
+                        border = BorderStroke(
+                            width = if (active) 2.dp else 1.5.dp,
+                            color = if (active) activeColor else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (opt == PaymentMode.CASH) PosIcons.Banknote else PosIcons.QrCode,
+                                contentDescription = null,
+                                tint = if (active) Color.White else ext.onSurfaceStrong,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(if (opt == PaymentMode.CASH) DesignR.string.pay_cash else DesignR.string.pay_upi),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = if (active) Color.White else ext.onSurfaceStrong,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Amount Received Header + ₹ Input + Quick % Chips
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(DesignR.string.settle_due_title), style = MaterialTheme.typography.titleLarge)
-                    Text("#${bill.billNo} • ₹${bill.udhaarAmt}", style = MaterialTheme.typography.labelLarge, color = ext.errorDark)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(PaymentMode.CASH, PaymentMode.UPI).forEach { opt ->
-                        val active = mode == opt
-                        val color = if (opt == PaymentMode.CASH) ext.success else MaterialTheme.colorScheme.primary
-                        Surface(
-                            onClick = { mode = opt },
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = if (active) color else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = stringResource(if (opt == PaymentMode.CASH) DesignR.string.pay_cash else DesignR.string.pay_upi),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
+                    Text(
+                        text = stringResource(DesignR.string.settle_amount_label),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = ext.onSurfaceStrong,
+                    )
+                    if (validAmt) {
+                        Text(
+                            text = if (isFull) {
+                                stringResource(DesignR.string.settle_full_tag, pctNow)
+                            } else {
+                                stringResource(DesignR.string.settle_partial_tag, pctNow)
+                            },
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
-                OutlinedTextField(
+                PosOutlinedTextField(
                     value = amountInput,
                     onValueChange = { amountInput = it.filter { c -> c.isDigit() } },
-                    label = { Text(stringResource(DesignR.string.settle_amount_hint)) },
-                    textStyle = MaterialTheme.typography.bodyLarge,
+                    label = stringResource(DesignR.string.settle_amount_hint),
+                    placeholder = "≤₹${bill.udhaarAmt}",
+                    prefix = {
+                        Text(
+                            text = "₹ ",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    isError = amountInput.isNotEmpty() && !validAmt,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.ExtraBold),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(20, 30, 50, 100).forEach { pct ->
-                        val valAmt = if (pct == 100) bill.udhaarAmt else ceil(bill.udhaarAmt * pct / 100.0).toInt()
+                        val valAmt = if (pct == 100) bill.udhaarAmt else ceil(bill.udhaarAmt * pct / 100.0).toInt().coerceAtLeast(1)
+                        val isSelected = rawAmount == valAmt
                         Surface(
                             onClick = { amountInput = valAmt.toString() },
                             shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFFF8FAFC),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 44.dp),
@@ -729,50 +979,137 @@ private fun SettleDueDialog(
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = if (pct == 100) stringResource(DesignR.string.settle_full) else "$pct%",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = if (isSelected) Color.White else ext.onSurfaceStrong,
                                 )
                             }
                         }
                     }
                 }
-                Surface(
+            }
+
+            // Dynamic Status Banner
+            when {
+                !validAmt -> {
+                    Surface(
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, ext.errorBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(DesignR.string.settle_invalid_amount, bill.udhaarAmt),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = ext.errorDark,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+                bill.isReminderBlocked -> {
+                    Surface(
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        color = if (unlocks) ext.successContainer else ext.warningContainer,
+                        border = BorderStroke(1.dp, if (unlocks) ext.successBorder else ext.warningBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (unlocks) {
+                                stringResource(DesignR.string.settle_unblock_ok, minRequired)
+                            } else {
+                                stringResource(DesignR.string.settle_unblock_needed, minRequired, minUnblockPct)
+                            },
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (unlocks) ext.successDark else ext.warningDark,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+                !isFull -> {
+                    Surface(
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, ext.primaryBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(DesignR.string.settle_remaining_info, remAfter),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+
+            // Action Buttons: Rose Cancel (with X icon) + Confirm ₹Amount (with leading CircleCheck icon)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(top = 2.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
                     shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                    color = if (unlocks) ext.successContainer else ext.warningContainer,
-                    border = BorderStroke(1.dp, if (unlocks) ext.successBorder else ext.warningBorder),
-                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, ext.errorBorderStrong),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = ext.errorDark,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp),
                 ) {
+                    Icon(
+                        imageVector = PosIcons.X,
+                        contentDescription = null,
+                        tint = ext.errorDark,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(18.dp),
+                    )
                     Text(
-                        text = if (unlocks) {
-                            stringResource(DesignR.string.settle_unblock_ok, minRequired)
-                        } else {
-                            stringResource(DesignR.string.settle_unblock_needed, minRequired, minUnblockPct)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (unlocks) ext.successDark else ext.warningDark,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        text = stringResource(DesignR.string.cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        maxLines = 1,
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                Button(
+                    onClick = { if (validAmt) onConfirm(mode, rawAmount) },
+                    enabled = validAmt,
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (mode == PaymentMode.CASH) ext.success else MaterialTheme.colorScheme.primary,
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Icon(
+                        imageVector = PosIcons.CircleCheck,
+                        contentDescription = null,
+                        tint = Color.White,
                         modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(DesignR.string.cancel), style = MaterialTheme.typography.labelLarge)
-                    }
-                    Button(
-                        onClick = { if (amount > 0) onConfirm(mode, amount) },
-                        enabled = amount > 0,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(DesignR.string.settle_confirm), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    }
+                            .padding(end = 6.dp)
+                            .size(18.dp),
+                    )
+                    Text(
+                        text = if (validAmt) {
+                            stringResource(DesignR.string.settle_confirm_amount, rawAmount)
+                        } else {
+                            stringResource(DesignR.string.settle_confirm)
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -813,21 +1150,13 @@ private fun ReturnSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(
-                            onClick = { if (cur > 0) qtyMap[line.billItemId] = cur - 1 },
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.size(44.dp),
-                        ) { Box(contentAlignment = Alignment.Center) { Text("−", fontWeight = FontWeight.ExtraBold) } }
-                        Text("$cur", style = MaterialTheme.typography.titleMedium)
-                        Surface(
-                            onClick = { if (cur < line.netQty) qtyMap[line.billItemId] = cur + 1 },
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(44.dp),
-                        ) { Box(contentAlignment = Alignment.Center) { Text("+", color = Color.White, fontWeight = FontWeight.ExtraBold) } }
-                    }
+                    PosQuantityStepper(
+                        qty = cur,
+                        onDecrement = { if (cur > 0) qtyMap[line.billItemId] = cur - 1 },
+                        onIncrement = { if (cur < line.netQty) qtyMap[line.billItemId] = cur + 1 },
+                        decrementEnabled = cur > 0,
+                        incrementEnabled = cur < line.netQty,
+                    )
                 }
             }
             Text(stringResource(DesignR.string.return_refund_mode), style = MaterialTheme.typography.labelMedium)
@@ -876,7 +1205,7 @@ private fun VoidConfirmAlert(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(
+    PosDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {

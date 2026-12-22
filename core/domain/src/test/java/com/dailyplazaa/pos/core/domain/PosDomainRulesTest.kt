@@ -5,6 +5,7 @@ import com.dailyplazaa.pos.core.domain.model.BillItem
 import com.dailyplazaa.pos.core.domain.model.BillStatus
 import com.dailyplazaa.pos.core.domain.model.CartItem
 import com.dailyplazaa.pos.core.domain.model.CatalogItem
+import com.dailyplazaa.pos.core.domain.model.PartyAddress
 import com.dailyplazaa.pos.core.domain.model.PaymentMode
 import com.dailyplazaa.pos.core.domain.model.ProfitMode
 import com.dailyplazaa.pos.core.domain.rules.PricingRules
@@ -116,5 +117,24 @@ class PosDomainRulesTest {
         assertFalse(ValidationRules.isValidIndianMobile("12345"))
         assertNull(ValidationRules.isValidIntegerPrice("12.5"))
         assertEquals(150, ValidationRules.isValidIntegerPrice("₹150"))
+        assertEquals("Modular • 1M", ValidationRules.formatVariantSpec("Modular - 1M"))
+        assertEquals("B22 • White", ValidationRules.formatVariantSpec("B22, White"))
+        assertEquals("C16 • Havells", ValidationRules.formatVariantSpec("C16 / Havells"))
+        assertNull(ValidationRules.formatVariantSpec("   "))
+    }
+
+    @Test
+    fun partyAddressFormatsStructuredFieldsWithDotSeparatedPincode() {
+        val addr = PartyAddress(
+            line1 = "Shop 12, Main Market",
+            line2 = "Morar",
+            city = "Gwalior",
+            state = "MP",
+            pincode = "474006",
+        )
+        assertEquals("Shop 12, Main Market, Gwalior, MP • 474006", addr.formatCompact())
+        assertEquals("Shop 12, Main Market, Morar, Gwalior, MP • 474006", addr.formatSingleLine())
+        assertEquals("Shop 12, Main Market, Morar\nGwalior, MP • 474006", addr.formatMultiLine())
+        assertEquals("Gwalior" to "MP", PartyAddress.splitCityState("Gwalior, MP"))
     }
 }

@@ -9,6 +9,7 @@ import com.dailyplazaa.pos.core.database.entity.CatalogItemEntity
 import com.dailyplazaa.pos.core.database.entity.CustomerEntity
 import com.dailyplazaa.pos.core.database.entity.PaymentTransactionEntity
 import com.dailyplazaa.pos.core.database.entity.ReminderLogEntity
+import com.dailyplazaa.pos.core.database.entity.PartyAddressEntity
 import com.dailyplazaa.pos.core.database.entity.ShopEntity
 import com.dailyplazaa.pos.core.domain.model.AppSettingsState
 import com.dailyplazaa.pos.core.domain.model.Bill
@@ -23,6 +24,7 @@ import com.dailyplazaa.pos.core.domain.model.PaymentMode
 import com.dailyplazaa.pos.core.domain.model.PaymentTransaction
 import com.dailyplazaa.pos.core.domain.model.RefundMode
 import com.dailyplazaa.pos.core.domain.model.ReminderChannel
+import com.dailyplazaa.pos.core.domain.model.PartyAddress
 import com.dailyplazaa.pos.core.domain.model.Shop
 import com.dailyplazaa.pos.core.domain.model.TableRowCounts
 import com.dailyplazaa.pos.core.domain.model.TopSellingItem
@@ -205,6 +207,7 @@ class RoomPosRepositoryAdapter @Inject constructor(
         if (payments.isNotEmpty()) {
             ledgerDao.insertAll(payments.map { it.toEntity() })
         }
+        bill.customerId?.let { customerDao.updateLastVisit(it, bill.createdAt) }
         bill.copy(billNo = billNo)
     }
 
@@ -326,127 +329,18 @@ class RoomPosRepositoryAdapter @Inject constructor(
 
     override suspend fun seedDemoDataIfEmpty() = db.withTransaction {
         if (shopDao.getShop() != null) return@withTransaction
-        val now = System.currentTimeMillis()
-        val dayMs = 24L * 60L * 60L * 1000L
 
+        // Ensure only the blank unregistered shop parent row and default app preferences exist.
+        // Zero dummy catalog items, customers, bills, payments, or reminders are seeded.
         shopDao.upsert(
             ShopEntity(
                 shopId = Shop.DEFAULT_SHOP_ID,
-                nameHi = "शर्मा इलेक्ट्रिकल्स",
-                nameEn = "Sharma Electricals",
-                colony = "Main Market",
-                cityState = "Gwalior, MP",
-                pincode = "474001",
-                phone = "9826012345",
+                nameHi = "",
+                nameEn = "",
+                address = PartyAddressEntity(),
+                phone = "",
                 photoPath = null,
                 isRegistered = 0,
-            ),
-        )
-
-        val catalog = listOf(
-            CatalogItemEntity("item_bulb_9w", Shop.DEFAULT_SHOP_ID, "LED Bulb 9W", "Cool Day", "8901234500011", 110, 80, 58, "bulb"),
-            CatalogItemEntity("item_bulb_12w", Shop.DEFAULT_SHOP_ID, "LED Bulb 12W", "Syska", "8901234500028", 160, 120, 88, "bulb"),
-            CatalogItemEntity("item_switch_6a", Shop.DEFAULT_SHOP_ID, "Modular Switch 6A", "Anchor", "8901234500035", 45, 35, 22, "switch"),
-            CatalogItemEntity("item_socket_16a", Shop.DEFAULT_SHOP_ID, "Power Socket 16A", "Roma", "8901234500042", 140, 110, 78, "socket"),
-            CatalogItemEntity("item_tape_pvc", Shop.DEFAULT_SHOP_ID, "PVC Insulation Tape", "Steelgrip", "8901234500059", 20, 15, 9, "tape"),
-            CatalogItemEntity("item_tube_20w", Shop.DEFAULT_SHOP_ID, "LED Tube Light 20W", "Philips", "8901234500066", 280, 220, 175, "tube"),
-            CatalogItemEntity("item_mcb_16a", Shop.DEFAULT_SHOP_ID, "Single Pole MCB 16A", "Havells", "8901234500073", 260, 210, 160, "mcb"),
-            CatalogItemEntity("item_holder", Shop.DEFAULT_SHOP_ID, "Batten Holder", "White", "8901234500080", 40, 30, 18, "socket"),
-            CatalogItemEntity("item_plug_top", Shop.DEFAULT_SHOP_ID, "3-Pin Plug Top 6A", "Heavy", "8901234500097", 65, 50, 32, "socket"),
-            CatalogItemEntity("item_wire_1mm", Shop.DEFAULT_SHOP_ID, "Copper Wire Coil 1mm", "90m Box", "8901234500103", 1250, 1080, null, "wire"),
-            CatalogItemEntity("item_ext_board", Shop.DEFAULT_SHOP_ID, "Extension Board 4-Way", "2m Cord", "8901234500110", 350, 280, null, "switch"),
-            CatalogItemEntity("item_regulator", Shop.DEFAULT_SHOP_ID, "Fan Regulator Step", "Modular", "8901234500127", 290, 230, 165, "fan"),
-            CatalogItemEntity("item_elbow_pvc", Shop.DEFAULT_SHOP_ID, "Conduit Elbow 25mm", "PVC", "8901234500134", 18, 12, 7, "pipe"),
-            CatalogItemEntity("item_tester", Shop.DEFAULT_SHOP_ID, "Line Tester", "Neon", "8901234500141", 35, 25, 14, "tape"),
-            CatalogItemEntity("item_bell", Shop.DEFAULT_SHOP_ID, "Musical Door Bell", "2-Tone", "8901234500158", 220, 175, 125, "electrical"),
-            CatalogItemEntity("item_clip", Shop.DEFAULT_SHOP_ID, "Wall Clip Packet", "100 pcs", "8901234500165", 45, 35, 20, "tape"),
-        )
-        catalogDao.upsertAll(catalog)
-
-        val customers = listOf(
-            CustomerEntity("cust_rajesh", Shop.DEFAULT_SHOP_ID, "Rajesh Verma", "9826111222", "Electrician", "Adult", now - 15 * dayMs),
-            CustomerEntity("cust_suresh", Shop.DEFAULT_SHOP_ID, "Suresh Gupta", "9826333444", "Contractor", "Adult", now - 10 * dayMs),
-            CustomerEntity("cust_meena", Shop.DEFAULT_SHOP_ID, "Meena Sharma", "9826555666", "Regular", "Senior", now - 5 * dayMs),
-        )
-        customerDao.upsertAll(customers)
-
-        // Seed 3 realistic sample bills (Cash, UPI, and 1 Overdue Credit bill)
-        billDao.insertBill(
-            BillEntity(
-                billId = "seed_b1",
-                billNo = 1001,
-                customerId = "cust_meena",
-                mode = PaymentMode.CASH.name,
-                subtotal = 270,
-                discount = 20,
-                total = 250,
-                cashAmt = 250,
-                upiAmt = 0,
-                udhaarAmt = 0,
-                returnedTotal = 0,
-                dueDateEpoch = null,
-                status = BillStatus.ACTIVE.name,
-                createdAt = now - 2 * 60 * 60 * 1000L,
-            ),
-        )
-        billDao.insertBillItems(
-            listOf(
-                BillItemEntity("seed_bi1", "seed_b1", "item_bulb_9w", "LED Bulb 9W", 110, 80, 3, 0),
-                BillItemEntity("seed_bi2", "seed_b1", "item_holder", "Batten Holder", 40, 30, 1, 0),
-            ),
-        )
-        ledgerDao.insert(
-            PaymentTransactionEntity("seed_p1", "seed_b1", "cust_meena", "CASH", PaymentDirection.PAYMENT.name, 250, now - 2 * 60 * 60 * 1000L),
-        )
-
-        billDao.insertBill(
-            BillEntity(
-                billId = "seed_b2",
-                billNo = 1002,
-                customerId = "cust_rajesh",
-                mode = PaymentMode.UPI.name,
-                subtotal = 440,
-                discount = 0,
-                total = 440,
-                cashAmt = 0,
-                upiAmt = 440,
-                udhaarAmt = 0,
-                returnedTotal = 0,
-                dueDateEpoch = null,
-                status = BillStatus.ACTIVE.name,
-                createdAt = now - 5 * 60 * 60 * 1000L,
-            ),
-        )
-        billDao.insertBillItems(
-            listOf(
-                BillItemEntity("seed_bi3", "seed_b2", "item_tube_20w", "LED Tube Light 20W", 280, 220, 2, 0),
-            ),
-        )
-        ledgerDao.insert(
-            PaymentTransactionEntity("seed_p2", "seed_b2", "cust_rajesh", "UPI", PaymentDirection.PAYMENT.name, 440, now - 5 * 60 * 60 * 1000L),
-        )
-
-        billDao.insertBill(
-            BillEntity(
-                billId = "seed_b3",
-                billNo = 1003,
-                customerId = "cust_suresh",
-                mode = PaymentMode.CREDIT.name,
-                subtotal = 1080,
-                discount = 0,
-                total = 1080,
-                cashAmt = 0,
-                upiAmt = 0,
-                udhaarAmt = 1080,
-                returnedTotal = 0,
-                dueDateEpoch = now - 2 * dayMs,
-                status = BillStatus.ACTIVE.name,
-                createdAt = now - 9 * dayMs,
-            ),
-        )
-        billDao.insertBillItems(
-            listOf(
-                BillItemEntity("seed_bi4", "seed_b3", "item_wire_1mm", "Copper Wire Coil 1mm", 1250, 1080, 1, 0),
             ),
         )
 
@@ -460,11 +354,9 @@ class RoomPosRepositoryAdapter @Inject constructor(
             shopDao.upsert(
                 ShopEntity(
                     shopId = Shop.DEFAULT_SHOP_ID,
-                    nameHi = "मेरी दुकान",
-                    nameEn = "My Retail Shop",
-                    colony = "",
-                    cityState = "",
-                    pincode = "",
+                    nameHi = "",
+                    nameEn = "",
+                    address = PartyAddressEntity(),
                     phone = "",
                     photoPath = null,
                     isRegistered = 0,
@@ -481,30 +373,48 @@ class RoomPosRepositoryAdapter @Inject constructor(
     }
 }
 
+private fun PartyAddressEntity.toDomain() = PartyAddress(
+    line1 = line1,
+    line2 = line2,
+    landmark = landmark,
+    city = city,
+    state = state,
+    pincode = pincode,
+)
+
+private fun PartyAddress.toEntity() = PartyAddressEntity(
+    line1 = line1,
+    line2 = line2,
+    landmark = landmark,
+    city = city,
+    state = state,
+    pincode = pincode,
+)
+
 private fun ShopEntity.toDomain() = Shop(
     shopId = shopId,
     nameHi = nameHi,
     nameEn = nameEn,
-    colony = colony,
-    cityState = cityState,
-    pincode = pincode,
+    address = address.toDomain(),
     phone = phone,
     photoPath = photoPath,
     isRegistered = isRegistered == 1,
     pendingEditApproval = pendingEditApproval == 1,
+    latitude = latitude,
+    longitude = longitude,
 )
 
 private fun Shop.toEntity() = ShopEntity(
     shopId = shopId,
     nameHi = nameHi,
     nameEn = nameEn,
-    colony = colony,
-    cityState = cityState,
-    pincode = pincode,
+    address = address.toEntity(),
     phone = phone,
     photoPath = photoPath,
     isRegistered = if (isRegistered) 1 else 0,
     pendingEditApproval = if (pendingEditApproval) 1 else 0,
+    latitude = latitude,
+    longitude = longitude,
 )
 
 private fun CatalogItemEntity.toDomain() = CatalogItem(
@@ -516,6 +426,8 @@ private fun CatalogItemEntity.toDomain() = CatalogItem(
     mrp = mrp,
     rate = rate,
     buyRate = buyRate,
+    brand = brand,
+    category = category,
     iconKey = iconKey,
 )
 
@@ -528,6 +440,8 @@ private fun CatalogItem.toEntity() = CatalogItemEntity(
     mrp = mrp,
     rate = rate,
     buyRate = buyRate,
+    brand = brand,
+    category = category,
     iconKey = iconKey,
 )
 
@@ -538,7 +452,11 @@ private fun CustomerEntity.toDomain() = Customer(
     phone = phone,
     role = role,
     ageGroup = ageGroup,
+    address = address.toDomain(),
     createdAt = createdAt,
+    lastVisitAt = lastVisitAt,
+    isVerified = isVerified == 1,
+    verifiedAt = verifiedAt,
 )
 
 private fun Customer.toEntity() = CustomerEntity(
@@ -548,7 +466,11 @@ private fun Customer.toEntity() = CustomerEntity(
     phone = phone,
     role = role,
     ageGroup = ageGroup,
+    address = address.toEntity(),
     createdAt = createdAt,
+    lastVisitAt = lastVisitAt,
+    isVerified = if (isVerified) 1 else 0,
+    verifiedAt = verifiedAt,
 )
 
 private fun BillItemEntity.toDomain() = BillItem(

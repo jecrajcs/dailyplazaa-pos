@@ -56,7 +56,13 @@ fun TopShopAppBar(
     modifier: Modifier = Modifier,
 ) {
     val ext = MaterialTheme.extendedColors
-    val initial = shopName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "D"
+    val defaultName = stringResource(R.string.default_shop_name)
+    val displayTitle = if (isRegistered) shopName.ifBlank { defaultName } else defaultName
+    val initial = if (isRegistered) {
+        displayTitle.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "D"
+    } else {
+        "D"
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         TopAppBar(
@@ -103,7 +109,7 @@ fun TopShopAppBar(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = shopName.ifBlank { stringResource(R.string.default_shop_name) },
+                            text = displayTitle,
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -170,7 +176,7 @@ fun TopShopAppBar(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.PieChart,
+                                imageVector = PosIcons.PieChart,
                                 contentDescription = null,
                                 tint = ext.primaryBorder,
                                 modifier = Modifier.size(14.dp),
@@ -215,7 +221,7 @@ fun TopShopAppBar(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Storefront,
+                                    imageVector = PosIcons.Store,
                                     contentDescription = stringResource(R.string.open_shop_profile),
                                     tint = if (isRegistered) ext.successDark else ext.warningDark,
                                     modifier = Modifier.size(16.dp),

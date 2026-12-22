@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,10 +28,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
+import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
@@ -59,6 +66,7 @@ data class HisaabUiState(
     val todayCredit: Int = 0,
     val pendingToday: Int = 0,
     val pendingOlder: Int = 0,
+    val totalPendingBillCount: Int = 0,
     val overdueCount: Int = 0,
     val dueRows: List<PendingDueRow> = emptyList(),
     val uncataloguedItems: List<UncataloguedSoldItem> = emptyList(),
@@ -95,8 +103,9 @@ class HisaabViewModel @Inject constructor(
                     todayCredit = todayBills.sumOf { it.udhaarAmt },
                     pendingToday = pending.filter { it.createdAt >= startOfDay }.sumOf { it.udhaarAmt },
                     pendingOlder = pending.filter { it.createdAt < startOfDay }.sumOf { it.udhaarAmt },
+                    totalPendingBillCount = pending.size,
                     overdueCount = pending.count { it.isOverdue(now) },
-                    dueRows = pending.take(3).map { bill ->
+                    dueRows = pending.map { bill ->
                         PendingDueRow(
                             billNo = bill.billNo,
                             customerName = bill.customerName,
@@ -146,15 +155,56 @@ fun HisaabSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = stringResource(DesignR.string.hisaab_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(DesignR.string.hisaab_title),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(DesignR.string.hisaab_subtitle),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(DesignR.string.close_short),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
 
-            // 1. Uncatalogued Sold Items Card
+            // 1. Uncatalogued Sold Items Amber Card
             if (state.uncataloguedItems.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(DailyPlazaRadii.xxl),
@@ -162,32 +212,43 @@ fun HisaabSheet(
                     border = BorderStroke(1.dp, ext.warningBorder),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp),
+                        .defaultMinSize(minHeight = 60.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
                                 text = stringResource(DesignR.string.hisaab_uncatalogued_title, state.uncataloguedItems.size),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                                 color = ext.warningDark,
                             )
                             Text(
                                 text = stringResource(DesignR.string.hisaab_uncatalogued_desc),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ext.warningDark.copy(alpha = 0.8f),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Normal,
+                                ),
+                                color = ext.warningDark.copy(alpha = 0.85f),
                             )
                         }
                         Button(
                             onClick = onSaveUncatalogued,
-                            colors = ButtonDefaults.buttonColors(containerColor = ext.warning),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             shape = RoundedCornerShape(DailyPlazaRadii.xl),
                             modifier = Modifier.defaultMinSize(minHeight = 44.dp),
                         ) {
-                            Text(stringResource(DesignR.string.hisaab_save_one_tap), style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = stringResource(DesignR.string.hisaab_save_one_tap),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            )
                         }
                     }
                 }
@@ -201,28 +262,47 @@ fun HisaabSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = stringResource(DesignR.string.hisaab_today_sale),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = ext.successDark,
                         )
                         Text(
                             text = "₹${state.todayCash + state.todayUpi + state.todayCredit}",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                             color = ext.successDark,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HisaabTile(stringResource(DesignR.string.pay_cash), "₹${state.todayCash}", ext.successDark, Modifier.weight(1f))
-                        HisaabTile(stringResource(DesignR.string.pay_upi), "₹${state.todayUpi}", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                        HisaabTile(stringResource(DesignR.string.hisaab_today_credit), "₹${state.todayCredit}", ext.errorDark, Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HisaabTile(
+                            label = stringResource(DesignR.string.pay_cash),
+                            value = "₹${state.todayCash}",
+                            valueColor = ext.successDark,
+                            borderColor = ext.successBorder,
+                            modifier = Modifier.weight(1f),
+                        )
+                        HisaabTile(
+                            label = stringResource(DesignR.string.pay_upi),
+                            value = "₹${state.todayUpi}",
+                            valueColor = MaterialTheme.colorScheme.primary,
+                            borderColor = ext.primaryBorder,
+                            modifier = Modifier.weight(1f),
+                        )
+                        HisaabTile(
+                            label = stringResource(DesignR.string.hisaab_today_credit),
+                            value = "₹${state.todayCredit}",
+                            valueColor = ext.errorDark,
+                            borderColor = ext.errorBorder,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -235,55 +315,86 @@ fun HisaabSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(DesignR.string.hisaab_pending_udhaar),
-                            style = MaterialTheme.typography.titleMedium,
+                            text = stringResource(DesignR.string.hisaab_pending_udhaar_count, state.totalPendingBillCount),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = ext.errorOnContainer,
                         )
                         Text(
                             text = "₹${state.pendingToday + state.pendingOlder}",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                             color = ext.errorDark,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HisaabTile(stringResource(DesignR.string.hisaab_today_label), "₹${state.pendingToday}", ext.errorDark, Modifier.weight(1f))
-                        HisaabTile(stringResource(DesignR.string.hisaab_older_label), "₹${state.pendingOlder}", ext.errorOnContainer, Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HisaabInlinePill(
+                            label = stringResource(DesignR.string.hisaab_today_label),
+                            value = "₹${state.pendingToday}",
+                            valueColor = ext.errorDark,
+                            border = ext.errorBorder,
+                            modifier = Modifier.weight(1f),
+                        )
+                        HisaabInlinePill(
+                            label = stringResource(DesignR.string.hisaab_older_label),
+                            value = "₹${state.pendingOlder}",
+                            valueColor = MaterialTheme.colorScheme.onSurface,
+                            border = ext.errorBorder,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                     if (state.dueRows.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(DesignR.string.hisaab_who_owes),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = ext.errorOnContainer.copy(alpha = 0.85f),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             state.dueRows.forEach { row ->
                                 Surface(
                                     onClick = onRemindOverdue,
                                     shape = RoundedCornerShape(DailyPlazaRadii.xl),
                                     color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, if (row.isOverdue) ext.errorBorderStrong else ext.errorBorder),
+                                    border = BorderStroke(1.dp, if (row.isOverdue) ext.errorBorderStrong else MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(
-                                            text = "#${row.billNo} • ${row.customerName ?: stringResource(DesignR.string.walk_in_customer)}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                        Column(
                                             modifier = Modifier.weight(1f),
-                                        )
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = row.customerName ?: stringResource(DesignR.string.walk_in_customer),
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "#${row.billNo}" + if (row.isOverdue) " • " + stringResource(DesignR.string.due_overdue_days, 1) else "",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = if (row.isOverdue) FontWeight.Bold else FontWeight.Normal,
+                                                ),
+                                                color = if (row.isOverdue) ext.errorDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                         Text(
                                             text = "₹${row.dueAmount}",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (row.isOverdue) ext.errorDark else ext.warningDark,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = if (row.isOverdue) ext.errorDark else MaterialTheme.colorScheme.onSurface,
                                         )
                                     }
                                 }
@@ -298,13 +409,70 @@ fun HisaabSheet(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp),
                     ) {
-                        Text(
-                            text = stringResource(DesignR.string.hisaab_remind_overdue),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (state.overdueCount > 0) {
+                                Text(
+                                    text = "🔔",
+                                    fontSize = 15.sp,
+                                )
+                            }
+                            Text(
+                                text = if (state.overdueCount > 0) {
+                                    stringResource(DesignR.string.hisaab_remind_overdue_count, state.overdueCount)
+                                } else {
+                                    stringResource(DesignR.string.hisaab_view_all_credit)
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                            )
+                            Icon(
+                                imageVector = PosIcons.ArrowRight,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HisaabInlinePill(
+    label: String,
+    value: String,
+    valueColor: Color,
+    border: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, border),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                color = valueColor,
+            )
         }
     }
 }
@@ -314,25 +482,32 @@ private fun HisaabTile(
     label: String,
     value: String,
     valueColor: Color,
+    borderColor: Color,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = RoundedCornerShape(DailyPlazaRadii.xl),
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Box(modifier = Modifier.padding(top = 2.dp)) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = valueColor,
-                )
-            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                color = valueColor,
+                maxLines = 1,
+            )
         }
     }
 }

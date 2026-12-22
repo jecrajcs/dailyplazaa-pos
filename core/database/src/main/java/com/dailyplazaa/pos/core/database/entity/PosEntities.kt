@@ -1,23 +1,33 @@
 package com.dailyplazaa.pos.core.database.entity
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+
+data class PartyAddressEntity(
+    @ColumnInfo(name = "address_line1", defaultValue = "") val line1: String = "",
+    @ColumnInfo(name = "address_line2", defaultValue = "") val line2: String = "",
+    @ColumnInfo(name = "address_landmark", defaultValue = "") val landmark: String = "",
+    @ColumnInfo(name = "address_city", defaultValue = "") val city: String = "",
+    @ColumnInfo(name = "address_state", defaultValue = "") val state: String = "",
+    @ColumnInfo(name = "address_pincode", defaultValue = "") val pincode: String = "",
+)
 
 @Entity(tableName = "shops")
 data class ShopEntity(
     @PrimaryKey @ColumnInfo(name = "shop_id") val shopId: String,
     @ColumnInfo(name = "name_hi") val nameHi: String,
     @ColumnInfo(name = "name_en") val nameEn: String,
-    val colony: String,
-    @ColumnInfo(name = "city_state") val cityState: String,
-    val pincode: String,
+    @Embedded val address: PartyAddressEntity = PartyAddressEntity(),
     val phone: String,
     @ColumnInfo(name = "photo_path") val photoPath: String? = null,
     @ColumnInfo(name = "is_registered") val isRegistered: Int,
     @ColumnInfo(name = "pending_edit_approval") val pendingEditApproval: Int = 0,
+    @ColumnInfo(name = "latitude") val latitude: Double? = null,
+    @ColumnInfo(name = "longitude") val longitude: Double? = null,
 )
 
 @Entity(
@@ -41,6 +51,8 @@ data class CatalogItemEntity(
     val mrp: Int?,
     val rate: Int,
     @ColumnInfo(name = "buy_rate") val buyRate: Int?,
+    val brand: String? = null,
+    val category: String? = null,
     @ColumnInfo(name = "icon_key") val iconKey: String,
 )
 
@@ -63,7 +75,11 @@ data class CustomerEntity(
     val phone: String,
     val role: String,
     @ColumnInfo(name = "age_group") val ageGroup: String,
+    @Embedded val address: PartyAddressEntity = PartyAddressEntity(),
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "last_visit_at") val lastVisitAt: Long? = null,
+    @ColumnInfo(name = "is_verified", defaultValue = "0") val isVerified: Int = 0,
+    @ColumnInfo(name = "verified_at") val verifiedAt: Long? = null,
 )
 
 @Entity(

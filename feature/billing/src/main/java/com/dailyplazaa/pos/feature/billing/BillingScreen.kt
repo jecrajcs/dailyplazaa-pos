@@ -43,7 +43,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.ui.window.Dialog
+import com.dailyplazaa.pos.core.designsystem.components.PosDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,6 +61,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -76,6 +80,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
+import com.dailyplazaa.pos.core.designsystem.components.PosIcons
+import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
+import com.dailyplazaa.pos.core.designsystem.components.PosSearchTextField
+import com.dailyplazaa.pos.core.designsystem.components.PosQuantityStepper
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.components.ProductThumbnail
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
@@ -84,6 +92,9 @@ import com.dailyplazaa.pos.core.domain.model.CartItem
 import com.dailyplazaa.pos.core.domain.model.CatalogItem
 import com.dailyplazaa.pos.core.domain.model.PaymentMode
 import com.dailyplazaa.pos.core.domain.rules.ValidationRules
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import java.text.BreakIterator
 import kotlinx.coroutines.delay
 
 @Composable
@@ -103,38 +114,42 @@ fun BillingScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         // Region 2A — Top Entry & Quick-Add Panel (Fixed Top)
+        val quickItems = state.filteredCatalog.take(20)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(top = 10.dp, bottom = 8.dp),
+                .padding(vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SmartEntryBar(
                 query = state.searchQuery,
                 onQueryChange = { onIntent(BillingIntent.UpdateSearch(it)) },
                 onAddAmount = { onIntent(BillingIntent.AddAmountFromSearch) },
+                onAddText = { onIntent(BillingIntent.ParseSearchTextToPreview) },
                 onScanClick = onRequestScan,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
 
-            // 20-item Horizontal Quick-Add LazyRow (preserves scroll position via rememberLazyListState)
-            LazyRow(
-                state = quickRowState,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(PosTestTags.BILLING_QUICK_ADD_ROW),
-            ) {
-                items(
-                    items = state.filteredCatalog.take(20),
-                    key = { it.itemId },
-                ) { item ->
-                    QuickAddCard(
-                        item = item,
-                        onClick = { onIntent(BillingIntent.AddCatalogItem(item)) },
-                    )
+            // Render Quick-Add LazyRow only when items exist so empty state keeps uniform top/bottom padding
+            if (quickItems.isNotEmpty()) {
+                LazyRow(
+                    state = quickRowState,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(PosTestTags.BILLING_QUICK_ADD_ROW),
+                ) {
+                    items(
+                        items = quickItems,
+                        key = { it.itemId },
+                    ) { item ->
+                        QuickAddCard(
+                            item = item,
+                            onClick = { onIntent(BillingIntent.AddCatalogItem(item)) },
+                        )
+                    }
                 }
             }
         }
@@ -148,29 +163,31 @@ fun BillingScreen(
                 .padding(horizontal = 12.dp)
                 .padding(top = 8.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(DesignR.string.bill_items_count, state.cart.size),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.extendedColors.onSurfaceSecondary,
-                )
-                Box(
+            if (state.cart.isNotEmpty()) {
+                Row(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(DesignR.string.newest_on_top),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = stringResource(DesignR.string.bill_items_count, state.cart.size),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = MaterialTheme.extendedColors.onSurfaceStrong,
                     )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = stringResource(DesignR.string.newest_on_top),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
 
@@ -197,7 +214,8 @@ fun BillingScreen(
                             isNewest = index == 0,
                             onIncrement = { onIntent(BillingIntent.UpdateCartQty(item.lineId, 1)) },
                             onDecrement = { onIntent(BillingIntent.UpdateCartQty(item.lineId, -1)) },
-                            onRename = { onIntent(BillingIntent.RequestRename(item)) },
+                            onRename = { onIntent(BillingIntent.OpenEditCartItemSheet(item)) },
+                            onDelete = { onIntent(BillingIntent.RemoveCartItem(item.lineId)) },
                         )
                     }
                 }
@@ -218,7 +236,7 @@ fun BillingScreen(
     // Rename Dialog (centered 24.dp modal matching spec)
     state.renameLineTarget?.let { target ->
         var text by remember(target.lineId) { mutableStateOf(target.name) }
-        Dialog(
+        PosDialog(
             onDismissRequest = { onIntent(BillingIntent.RequestRename(null)) },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
@@ -236,13 +254,10 @@ fun BillingScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(stringResource(DesignR.string.rename_item_title), style = MaterialTheme.typography.titleLarge)
-                    OutlinedTextField(
+                    PosOutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
-                        placeholder = { Text(stringResource(DesignR.string.rename_item_hint)) },
-                        textStyle = MaterialTheme.typography.bodyLarge,
-                        singleLine = true,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        label = stringResource(DesignR.string.rename_item_hint),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -294,6 +309,7 @@ fun BillingScreen(
     if (state.showCustomerSheet) {
         CustomerPickerSheet(
             customers = state.customers,
+            customerStats = state.customerStats,
             blockedCustomerIds = state.blockedCustomerIds,
             forCredit = state.customerPickerForCredit,
             selectedCustomer = state.selectedCustomer,
@@ -301,16 +317,34 @@ fun BillingScreen(
             onAddCustomer = { name, phone, role, age ->
                 onIntent(BillingIntent.AddAndSelectCustomer(name, phone, role, age))
             },
+            onUpdateCustomer = { updated ->
+                onIntent(BillingIntent.UpdateCustomer(updated))
+            },
             onDismiss = { onIntent(BillingIntent.OpenCustomerPicker(false)) },
         )
     }
     if (state.showSplitSheet) {
         SplitPaymentSheet(
             netTotal = state.netTotal,
+            discount = state.discount,
             initialDraft = state.splitDraft,
             selectedCustomer = state.selectedCustomer,
+            onPickCustomer = { onIntent(BillingIntent.OpenCustomerPicker(true, forCredit = true)) },
             onSave = { onIntent(BillingIntent.SaveSplitBill(it)) },
             onDismiss = { onIntent(BillingIntent.OpenSplitSheet(false)) },
+        )
+    }
+    if (state.parsedPreviewItems.isNotEmpty()) {
+        ParsedItemsPreviewSheet(
+            items = state.parsedPreviewItems,
+            catalog = state.catalog,
+            isEditingExisting = state.editingCartLineId != null,
+            onDeleteExisting = state.editingCartLineId?.let { editId ->
+                { onIntent(BillingIntent.RemoveCartItem(editId)) }
+            },
+            onItemsChange = { onIntent(BillingIntent.UpdateParsedPreview(it)) },
+            onConfirm = { onIntent(BillingIntent.ConfirmParsedPreview) },
+            onDismiss = { onIntent(BillingIntent.DismissParsedPreview) },
         )
     }
 }
@@ -320,6 +354,7 @@ private fun SmartEntryBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onAddAmount: () -> Unit,
+    onAddText: () -> Unit,
     onScanClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -351,13 +386,24 @@ private fun SmartEntryBar(
         if (isFocused || query.isNotEmpty()) return@LaunchedEffect
         while (true) {
             val target = modes[phraseIndex % modes.size]
-            for (i in 1..target.length) {
-                typedText = target.take(i)
+            val graphemes = buildList {
+                val it = BreakIterator.getCharacterInstance()
+                it.setText(target)
+                var start = it.first()
+                var end = it.next()
+                while (end != BreakIterator.DONE) {
+                    add(target.substring(start, end))
+                    start = end
+                    end = it.next()
+                }
+            }
+            for (i in 1..graphemes.size) {
+                typedText = graphemes.take(i).joinToString("")
                 delay(55L)
             }
             delay(1300L)
-            for (i in target.length - 1 downTo 0) {
-                typedText = target.take(i)
+            for (i in graphemes.size - 1 downTo 0) {
+                typedText = graphemes.take(i).joinToString("")
                 delay(28L)
             }
             delay(280L)
@@ -366,46 +412,34 @@ private fun SmartEntryBar(
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        PosSearchTextField(
             value = query,
             onValueChange = onQueryChange,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            label = stringResource(DesignR.string.search_placeholder),
             shape = RoundedCornerShape(DailyPlazaRadii.xxl),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(
-                onDone = { if (numericAmount != null) onAddAmount() },
+                onDone = {
+                    when {
+                        numericAmount != null -> onAddAmount()
+                        query.trim().isNotEmpty() -> onAddText()
+                    }
+                },
             ),
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = null,
-                    tint = ext.onSurfaceMuted,
-                    modifier = Modifier.size(16.dp),
-                )
-            },
-            placeholder = {
+            labelContent = {
                 if (!isFocused && query.isEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = typedText,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
-                            color = ext.onSurfaceMuted,
+                            text = typedText.ifEmpty { stringResource(DesignR.string.search_placeholder) },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (cursorVisible) {
+                        if (cursorVisible && typedText.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .padding(start = 1.dp)
                                     .width(2.dp)
-                                    .height(16.dp)
+                                    .height(14.dp)
                                     .background(MaterialTheme.colorScheme.primary),
                             )
                         }
@@ -413,8 +447,6 @@ private fun SmartEntryBar(
                 } else {
                     Text(
                         text = stringResource(DesignR.string.search_placeholder),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
-                        color = ext.onSurfaceMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -442,6 +474,27 @@ private fun SmartEntryBar(
                             )
                         }
                     }
+                } else if (query.trim().isNotEmpty()) {
+                    Surface(
+                        onClick = onAddText,
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .defaultMinSize(minHeight = 44.dp)
+                            .testTag(PosTestTags.BILLING_ADD_AMOUNT_BTN),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.add_text_chip),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                            )
+                        }
+                    }
                 } else {
                     Surface(
                         onClick = onScanClick,
@@ -454,7 +507,7 @@ private fun SmartEntryBar(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Outlined.QrCodeScanner,
+                                imageVector = PosIcons.ScanBarcode,
                                 contentDescription = stringResource(DesignR.string.scan_barcode),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp),
@@ -484,50 +537,60 @@ private fun QuickAddCard(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
-            .width(160.dp)
-            .defaultMinSize(minHeight = 48.dp),
+            .width(176.dp)
+            .height(IntrinsicSize.Min)
+            .defaultMinSize(minHeight = 58.dp),
     ) {
         Row(
-            modifier = Modifier.padding(start = 2.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(end = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProductThumbnail(
                 iconKey = item.iconKey,
                 contentDescription = item.name,
-                size = 44.dp,
-                cornerRadius = 10.dp,
+                size = 58.dp,
+                cornerRadius = 0.dp,
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 6.dp),
             ) {
                 Text(
                     text = item.name,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 2.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.padding(top = 3.dp),
                 ) {
                     if (item.hasSavings && item.mrp != null) {
                         Text(
                             text = "₹${item.mrp}",
-                            style = MaterialTheme.typography.labelSmall.copy(
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
                                 textDecoration = TextDecoration.LineThrough,
                             ),
                             color = ext.onSurfaceMuted,
+                            softWrap = false,
                         )
                     }
                     Text(
                         text = "₹${item.rate}",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
                         color = ext.successDark,
+                        softWrap = false,
                     )
                 }
             }
@@ -541,37 +604,67 @@ private fun EmptyCartState(
     onSpeak: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val ext = MaterialTheme.extendedColors
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 32.dp),
+            .padding(horizontal = 12.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
-        Text(
-            text = stringResource(DesignR.string.empty_cart_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(DesignR.string.empty_cart_subtitle),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, ext.primaryBorder),
+            modifier = Modifier.size(52.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = PosIcons.ReceiptIndianRupee,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = stringResource(DesignR.string.empty_cart_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(DesignR.string.empty_cart_subtitle),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .widthIn(max = 310.dp)
+                .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             EmptyActionTile(
-                icon = Icons.Outlined.QrCodeScanner,
-                label = stringResource(DesignR.string.action_scan),
+                icon = PosIcons.ScanBarcode,
+                iconBg = MaterialTheme.colorScheme.primaryContainer,
+                iconTint = MaterialTheme.colorScheme.primary,
+                title = stringResource(DesignR.string.action_scan),
+                subtitle = stringResource(DesignR.string.action_scan_sub),
                 onClick = onScan,
                 modifier = Modifier.weight(1f),
             )
             EmptyActionTile(
-                icon = Icons.Outlined.Mic,
-                label = stringResource(DesignR.string.action_speak_ai),
+                icon = PosIcons.Mic,
+                iconBg = MaterialTheme.colorScheme.secondaryContainer,
+                iconTint = MaterialTheme.colorScheme.secondary,
+                title = stringResource(DesignR.string.action_speak_ai),
+                subtitle = stringResource(DesignR.string.action_speak_ai_sub),
                 onClick = onSpeak,
                 modifier = Modifier.weight(1f),
             )
@@ -582,7 +675,10 @@ private fun EmptyCartState(
 @Composable
 private fun EmptyActionTile(
     icon: ImageVector,
-    label: String,
+    iconBg: Color,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -591,15 +687,42 @@ private fun EmptyActionTile(
         shape = RoundedCornerShape(DailyPlazaRadii.xxl),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.height(56.dp),
+        shadowElevation = 1.dp,
+        modifier = modifier.defaultMinSize(minHeight = 56.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(iconBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.extendedColors.onSurfaceMuted,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -612,18 +735,33 @@ private fun CartItemCard(
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
     onRename: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val ext = MaterialTheme.extendedColors
+    var flashHighlight by remember(item.lineId, item.qty, isNewest) { mutableStateOf(isNewest) }
+    LaunchedEffect(item.lineId, item.qty, isNewest) {
+        if (isNewest) {
+            flashHighlight = true
+            delay(2500L)
+            flashHighlight = false
+        }
+    }
+    val cardBg = if (flashHighlight) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val cardBorder = when {
+        flashHighlight -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        isNewest -> BorderStroke(1.5.dp, ext.primaryBorder)
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
     Surface(
-        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.dp,
-            if (isNewest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-        ),
+        shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+        color = cardBg,
+        border = cardBorder,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        // Outer Row uses Alignment.Top so thumbnail and stepper stay pinned top-aligned even on wrap
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -642,53 +780,13 @@ private fun CartItemCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (item.isUncatalogued) {
-                        Surface(
-                            onClick = onRename,
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            border = BorderStroke(1.dp, ext.primaryBorder),
-                            modifier = Modifier.size(44.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Edit,
-                                    contentDescription = stringResource(DesignR.string.rename_item_title),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    }
-                    if (isNewest) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(DailyPlazaRadii.sm))
-                                .background(MaterialTheme.colorScheme.primary)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = stringResource(DesignR.string.badge_new),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = Color.White,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
 
                 if (!item.variant.isNullOrBlank()) {
                     Text(
@@ -703,12 +801,15 @@ private fun CartItemCard(
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 2.dp),
                 ) {
                     if (item.mrp != null && item.mrp!! > item.rate) {
                         Text(
                             text = "₹${item.mrp!! * item.qty}",
                             style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
                                 textDecoration = TextDecoration.LineThrough,
                             ),
                             color = ext.onSurfaceMuted,
@@ -724,7 +825,10 @@ private fun CartItemCard(
                     if (item.qty > 1) {
                         Text(
                             text = "(₹${item.rate} × ${item.qty})",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
                             color = ext.successDark,
                             softWrap = false,
                         )
@@ -732,59 +836,53 @@ private fun CartItemCard(
                 }
             }
 
-            // Right Slot: Top-Aligned Thumb Stepper
-            Box(modifier = Modifier.align(Alignment.Top)) {
-                Surface(
-                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Surface(
+                        onClick = onRename,
+                        shape = RoundedCornerShape(DailyPlazaRadii.md),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                        border = BorderStroke(1.dp, ext.primaryBorder),
+                        modifier = Modifier.size(32.dp),
                     ) {
-                        Surface(
-                            onClick = onDecrement,
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.size(width = 40.dp, height = 44.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "−",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = ext.onSurfaceStrong,
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier.width(28.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = item.qty.toString(),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.onSurface,
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = PosIcons.Pencil,
+                                contentDescription = stringResource(DesignR.string.edit),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
                             )
                         }
-                        Surface(
-                            onClick = onIncrement,
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(width = 40.dp, height = 44.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "+",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White,
-                                )
-                            }
+                    }
+                    Surface(
+                        onClick = onDelete,
+                        shape = RoundedCornerShape(DailyPlazaRadii.md),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, ext.errorBorder),
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = PosIcons.Trash2,
+                                contentDescription = stringResource(DesignR.string.delete_item_desc),
+                                tint = ext.errorDark,
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
                     }
                 }
+
+                PosQuantityStepper(
+                    qty = item.qty,
+                    onDecrement = onDecrement,
+                    onIncrement = onIncrement,
+                )
             }
         }
     }
@@ -846,17 +944,22 @@ private fun CheckoutDock(
                             modifier = Modifier.padding(top = 2.dp),
                         )
                         if (state.totalSavings > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .clip(RoundedCornerShape(DailyPlazaRadii.md))
-                                    .background(ext.successContainer)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            Surface(
+                                shape = CircleShape,
+                                color = ext.successContainer,
+                                border = BorderStroke(1.dp, ext.successBorder),
+                                modifier = Modifier.padding(top = 5.dp),
                             ) {
                                 Text(
                                     text = stringResource(DesignR.string.saved_amount, state.totalSavings),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
                                     color = ext.successDark,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 )
                             }
                         }
@@ -912,7 +1015,7 @@ private fun CheckoutDock(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.PersonOutline,
+                                    imageVector = PosIcons.UserRound,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp),
@@ -943,7 +1046,7 @@ private fun CheckoutDock(
                 ) {
                     PayModeButton(
                         label = stringResource(DesignR.string.pay_cash),
-                        icon = Icons.Outlined.AccountBalanceWallet,
+                        icon = PosIcons.Banknote,
                         containerColor = ext.success,
                         contentColor = Color.White,
                         border = null,
@@ -954,7 +1057,7 @@ private fun CheckoutDock(
                     )
                     PayModeButton(
                         label = stringResource(DesignR.string.pay_upi),
-                        icon = Icons.Outlined.QrCode2,
+                        icon = PosIcons.QrCode,
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = Color.White,
                         border = null,
@@ -966,7 +1069,7 @@ private fun CheckoutDock(
                     val hasCust = state.selectedCustomer != null
                     PayModeButton(
                         label = stringResource(DesignR.string.pay_credit),
-                        icon = Icons.AutoMirrored.Outlined.MenuBook,
+                        icon = PosIcons.BookOpen,
                         containerColor = if (hasCust) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer,
                         contentColor = if (hasCust) Color.White else ext.errorLight,
                         border = if (hasCust) null else BorderStroke(1.dp, ext.errorBorder),
@@ -977,7 +1080,7 @@ private fun CheckoutDock(
                     )
                     PayModeButton(
                         label = stringResource(DesignR.string.pay_split),
-                        icon = Icons.AutoMirrored.Outlined.CallSplit,
+                        icon = PosIcons.Split,
                         containerColor = ext.warningDark,
                         contentColor = Color.White,
                         border = null,
@@ -1004,19 +1107,19 @@ private fun PayModeButton(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+        shape = RoundedCornerShape(14.dp),
         color = containerColor,
         border = border,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.height(56.dp),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(16.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                 color = contentColor,
                 maxLines = 1,
                 softWrap = false,

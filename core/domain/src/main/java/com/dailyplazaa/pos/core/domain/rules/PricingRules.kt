@@ -95,6 +95,7 @@ object PricingRules {
     ): ProfitSummary {
         val activeBills = bills.filter { it.status == BillStatus.ACTIVE }
         val catalogById = catalog.associateBy { it.itemId }
+        val catalogByName = catalog.associateBy { it.name.trim().lowercase() }
         val pricedCount = catalog.count { it.buyRate != null && it.buyRate in 1..it.rate }
         val mode = when {
             catalog.isNotEmpty() && pricedCount == catalog.size -> ProfitMode.EXACT
@@ -118,6 +119,7 @@ object PricingRules {
                 for (line in bill.items) {
                     val qty = line.netQty
                     val unitCost = line.itemId?.let { catalogById[it]?.buyRate }
+                        ?: catalogByName[line.itemName.trim().lowercase()]?.buyRate
                         ?: ((line.rate * (100 - DEFAULT_APPROX_MARGIN_PCT)) / 100)
                     billCost += unitCost * qty
                 }

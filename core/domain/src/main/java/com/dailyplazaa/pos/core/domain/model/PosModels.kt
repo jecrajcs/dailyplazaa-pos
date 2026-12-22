@@ -32,29 +32,111 @@ enum class ReminderChannel {
 enum class AppRoute {
     BILLING,
     BILL_BOOK,
+    CUSTOMERS,
     SETTINGS,
     SHOP_PROFILE,
+}
+
+/**
+ * Reusable structured address value object shared across parties
+ * (Shop, Customer, Supplier, etc.) so addresses are never stored as raw blobs.
+ */
+data class PartyAddress(
+    val line1: String = "",
+    val line2: String = "",
+    val landmark: String = "",
+    val city: String = "",
+    val state: String = "",
+    val pincode: String = "",
+) {
+    val isEmpty: Boolean
+        get() = line1.isBlank() && line2.isBlank() && landmark.isBlank() &&
+            city.isBlank() && state.isBlank() && pincode.isBlank()
+
+    /** Compact header/banner summary with dot-separated pincode: "Line 1, City, State • 474001". */
+    fun formatCompact(): String {
+        val locality = listOf(line1.ifBlank { line2 }, city, state)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(", ")
+        val pin = pincode.trim()
+        return when {
+            locality.isNotBlank() && pin.isNotBlank() -> "$locality • $pin"
+            locality.isNotBlank() -> locality
+            pin.isNotBlank() -> pin
+            else -> ""
+        }
+    }
+
+    /** Full single-line address with dot-separated pincode. */
+    fun formatSingleLine(): String {
+        val streetParts = listOf(line1, line2, landmark, city, state)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(", ")
+        val pin = pincode.trim()
+        return when {
+            streetParts.isNotBlank() && pin.isNotBlank() -> "$streetParts • $pin"
+            streetParts.isNotBlank() -> streetParts
+            pin.isNotBlank() -> pin
+            else -> ""
+        }
+    }
+
+    /** Two-line address for receipts and party detail cards. */
+    fun formatMultiLine(): String {
+        val streetLine = listOf(line1, line2, landmark)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .joinToString(", ")
+        val cityState = listOf(city, state)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .joinToString(", ")
+        val pin = pincode.trim()
+        val regionPin = when {
+            cityState.isNotBlank() && pin.isNotBlank() -> "$cityState • $pin"
+            cityState.isNotBlank() -> cityState
+            pin.isNotBlank() -> pin
+            else -> ""
+        }
+        return listOf(streetLine, regionPin).filter { it.isNotBlank() }.joinToString("\n")
+    }
+
+    companion object {
+        fun splitCityState(cityState: String): Pair<String, String> {
+            val parts = cityState.split(",").map { it.trim() }.filter { it.isNotBlank() }
+            return when {
+                parts.size >= 2 -> parts.first() to parts.drop(1).joinToString(", ")
+                parts.size == 1 -> parts.first() to ""
+                else -> "" to ""
+            }
+        }
+    }
 }
 
 data class Shop(
     val shopId: String = DEFAULT_SHOP_ID,
     val nameHi: String = "",
     val nameEn: String = "",
-    val colony: String = "",
-    val cityState: String = "",
-    val pincode: String = "",
+    val address: PartyAddress = PartyAddress(),
     val phone: String = "",
     val photoPath: String? = null,
     val isRegistered: Boolean = false,
     val pendingEditApproval: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 ) {
     val displayName: String
         get() = nameEn.ifBlank { nameHi }
 
     val displayArea: String
-        get() = listOf(colony, cityState, pincode)
-            .filter { it.isNotBlank() }
-            .joinToString(", ")
+        get() = address.formatCompact()
+
+    val displayFullAddress: String
+        get() = address.formatSingleLine()
 
     companion object {
         const val DEFAULT_SHOP_ID = "default_shop"
@@ -70,6 +152,8 @@ data class CatalogItem(
     val mrp: Int? = null,
     val rate: Int,
     val buyRate: Int? = null,
+    val brand: String? = null,
+    val category: String? = null,
     val iconKey: String = "box",
 ) {
     val hasSavings: Boolean
@@ -83,7 +167,11 @@ data class Customer(
     val phone: String,
     val role: String = "Regular",
     val ageGroup: String = "Adult",
+    val address: PartyAddress = PartyAddress(),
     val createdAt: Long = 0L,
+    val lastVisitAt: Long? = null,
+    val isVerified: Boolean = false,
+    val verifiedAt: Long? = null,
 )
 
 data class CartItem(
@@ -94,6 +182,8 @@ data class CartItem(
     val mrp: Int? = null,
     val rate: Int,
     val qty: Int = 1,
+    val brand: String? = null,
+    val category: String? = null,
     val iconKey: String = "box",
 ) {
     init {
