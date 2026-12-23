@@ -81,6 +81,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
+import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
+import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
@@ -174,6 +180,7 @@ fun BarcodeScannerSheet(
         label = "statusDot",
     )
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier
@@ -217,7 +224,11 @@ fun BarcodeScannerSheet(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
                     Surface(
                         onClick = { torchEnabled = !torchEnabled },
                         shape = RoundedCornerShape(DailyPlazaRadii.xl),
@@ -225,6 +236,7 @@ fun BarcodeScannerSheet(
                         border = BorderStroke(1.dp, if (torchEnabled) ext.warningBorder else MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .size(44.dp)
+                            .spotlightTarget(PosSpotlightIds.SHEET_SCANNER_TORCH)
                             .testTag(PosTestTags.SCANNER_TORCH_BTN),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -252,6 +264,15 @@ fun BarcodeScannerSheet(
                     }
                 }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_bs_step1_title),
+                description = stringResource(DesignR.string.tutorial_bs_step1_desc),
+                tip = stringResource(DesignR.string.tutorial_bs_step1_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.BARCODE_SCANNER),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_scanner),
+                onDismiss = { showSheetHelp = false },
+            )
 
             // Compact Manual Barcode Entry Bar (inline Add button inside input, above camera preview)
             Surface(
@@ -260,7 +281,8 @@ fun BarcodeScannerSheet(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp),
+                    .defaultMinSize(minHeight = 48.dp)
+                    .spotlightTarget(PosSpotlightIds.SHEET_SCANNER_MANUAL),
             ) {
                 Row(
                     modifier = Modifier
@@ -343,6 +365,7 @@ fun BarcodeScannerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(196.dp)
+                    .spotlightTarget(PosSpotlightIds.SHEET_SCANNER_CAMERA)
                     .clip(RoundedCornerShape(DailyPlazaRadii.xxl))
                     .background(MaterialTheme.colorScheme.inverseSurface),
                 contentAlignment = Alignment.Center,

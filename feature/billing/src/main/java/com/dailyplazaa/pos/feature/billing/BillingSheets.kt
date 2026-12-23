@@ -75,6 +75,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +92,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -107,6 +110,17 @@ import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosSearchTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
+import com.dailyplazaa.pos.core.designsystem.components.LocalSheetSpotlightLauncher
+import com.dailyplazaa.pos.core.designsystem.components.LocalSpotlightRegistry
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightOverlay
+import com.dailyplazaa.pos.core.designsystem.components.SpotlightRegistry
+import com.dailyplazaa.pos.core.designsystem.components.SpotlightStep
+import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
+import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetCloseButton
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIconButton
 import com.dailyplazaa.pos.core.designsystem.components.showPosToast
@@ -145,6 +159,7 @@ fun DiscountSheet(
     val roundVal = PricingRules.roundOffDiscount(subtotal)
     val ext = MaterialTheme.extendedColors
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -187,24 +202,41 @@ fun DiscountSheet(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                Surface(
-                    onClick = onDismiss,
-                    color = Color.Transparent,
-                    modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                        Text(
-                            text = stringResource(DesignR.string.close_short),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    Surface(
+                        onClick = onDismiss,
+                        color = Color.Transparent,
+                        modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(
+                                text = stringResource(DesignR.string.close_short),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_bs_step4_title),
+                description = stringResource(DesignR.string.tutorial_bs_step4_desc),
+                tip = stringResource(DesignR.string.tutorial_bs_step4_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.DISCOUNT),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_discount),
+                onDismiss = { showSheetHelp = false },
+            )
 
             // 2-Column Tinted Input Cards with centered OR separator (exact prototype match)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_DISCOUNT_INPUTS),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -362,6 +394,9 @@ fun DiscountSheet(
 
             // Full Quick-Tap Chips (No Discount, -₹5/-₹10/-₹20/-₹50/-₹100, 5%, 10%, Round-off)
             FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_DISCOUNT_QUICK),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -626,6 +661,7 @@ fun CustomerPickerSheet(
         showEditorSheet = true
     }
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.heightIn(max = maxHeight),
@@ -664,55 +700,77 @@ fun CustomerPickerSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                PosSheetCloseButton(onClick = onDismiss)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    PosSheetCloseButton(onClick = onDismiss)
+                }
+            }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.sheet_help_customer_picker_title),
+                description = stringResource(DesignR.string.sheet_help_customer_picker_desc),
+                tip = stringResource(DesignR.string.sheet_help_customer_picker_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.CUSTOMER_PICKER),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_picker),
+                onDismiss = { showSheetHelp = false },
+            )
+
+            // Quick Search + "+ New" button pinned above the customer list at exact 48.dp height
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PosSearchTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    label = stringResource(DesignR.string.customer_search_hint),
+                    compactHeight = 48.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .spotlightTarget(PosSpotlightIds.SHEET_PICKER_SEARCH),
+                )
+                Surface(
+                    onClick = { openAddCustomerSheet() },
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.25.dp, ext.primaryBorder),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .defaultMinSize(minWidth = 48.dp)
+                        .spotlightTarget(PosSpotlightIds.SHEET_PICKER_NEW_BTN),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                        Text(
+                            text = stringResource(DesignR.string.customer_new_toggle),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
             }
 
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
+                    .then(if (filtered.isNotEmpty()) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PICKER_LIST) else Modifier)
                     .imePadding(),
                 contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Quick Search + "+ New" button that opens dedicated Add Customer sheet on top
-                item(key = "customer_search_bar") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PosSearchTextField(
-                            value = search,
-                            onValueChange = { search = it },
-                            label = stringResource(DesignR.string.customer_search_hint),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Surface(
-                            onClick = { openAddCustomerSheet() },
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            border = BorderStroke(1.25.dp, ext.primaryBorder),
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
-                                Text(
-                                    text = stringResource(DesignR.string.customer_new_toggle),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-                }
 
-                item(key = "customer_saved_label") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
+                if (filtered.isNotEmpty()) {
+                    item(key = "customer_saved_label") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -732,7 +790,6 @@ fun CustomerPickerSheet(
                                 color = ext.onSurfaceSecondary,
                             )
                         }
-                        if (filtered.isNotEmpty()) {
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -805,7 +862,8 @@ fun CustomerPickerSheet(
                                     border = BorderStroke(1.25.dp, ext.primaryBorder),
                                     modifier = Modifier
                                         .padding(top = 4.dp)
-                                        .defaultMinSize(minHeight = 44.dp),
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .spotlightTarget(PosSpotlightIds.SHEET_PICKER_EMPTY_ADD_BTN),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1140,6 +1198,7 @@ fun SplitPaymentSheet(
     val hasValidCreditMobile = selectedCustomer != null && ValidationRules.isValidIndianMobile(selectedCustomer.phone)
     val needsCustomer = remainingMode == PaymentMode.CREDIT && remainingAmt > 0 && !hasValidCreditMobile
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -1179,27 +1238,44 @@ fun SplitPaymentSheet(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                Surface(
-                    onClick = onDismiss,
-                    color = Color.Transparent,
-                    modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                        Text(
-                            text = stringResource(DesignR.string.close_short),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    Surface(
+                        onClick = onDismiss,
+                        color = Color.Transparent,
+                        modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(
+                                text = stringResource(DesignR.string.close_short),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_bs_step5_title),
+                description = stringResource(DesignR.string.tutorial_bs_step5_desc),
+                tip = stringResource(DesignR.string.tutorial_bs_step5_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.SPLIT_PAYMENT),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_split),
+                onDismiss = { showSheetHelp = false },
+            )
 
             // Card 1: 1. Paid Now (Emerald tint + inline segmented Cash/UPI toggle + white ₹ input)
             Surface(
                 shape = RoundedCornerShape(DailyPlazaRadii.xxl),
                 color = Color(0xFFECFDF5).copy(alpha = 0.85f),
                 border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_SPLIT_PAID),
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -1311,7 +1387,9 @@ fun SplitPaymentSheet(
                 shape = RoundedCornerShape(DailyPlazaRadii.xxl),
                 color = if (isSecondCredit) Color(0xFFF8FAFC) else Color(0xFFEEF2FF).copy(alpha = 0.6f),
                 border = BorderStroke(1.dp, if (isSecondCredit) Color(0xFFE2E8F0) else Color(0xFFC7D2FE)),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_SPLIT_REMAINING),
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -1602,6 +1680,7 @@ fun GlobalVoiceSheet(
     var activeParserEngine by remember { mutableStateOf(VoiceParserEngine.LOCAL) }
     var isParsingSmart by remember { mutableStateOf(false) }
     var showVoiceModeInfo by remember { mutableStateOf(false) }
+    var showSheetHelp by remember { mutableStateOf(false) }
     var activeParseJob by remember { mutableStateOf<Job?>(null) }
 
     fun isDirectPaymentVoiceCmd(raw: String): Boolean {
@@ -1914,12 +1993,12 @@ fun GlobalVoiceSheet(
         }
     }
 
-    val quickChips = when (activeRoute) {
-        AppRoute.BILLING -> listOf("2 LED Bulb", "1 Tape", "150", "Cash")
-        AppRoute.BILL_BOOK -> listOf("Credit", "Cash", "UPI", "All")
-        AppRoute.CUSTOMERS -> listOf("Overdue", "Udhaar", "All")
-        AppRoute.SETTINGS -> listOf("Privacy", "Permissions")
-        AppRoute.SHOP_PROFILE -> listOf("Catalog", "Profit")
+    val quickChips = remember(catalog) {
+        val fromCatalog = catalog
+            .filter { it.name.isNotBlank() }
+            .take(5)
+            .map { "1 ${it.name.trim()}" }
+        if (fromCatalog.isNotEmpty()) fromCatalog else listOf("2 LED Bulb", "1 Tape", "1 Switch", "1 Wire Roll")
     }
 
     val variantOptions = remember(catalog, previewItems) {
@@ -1940,7 +2019,21 @@ fun GlobalVoiceSheet(
 
     BackHandler(onBack = onDismiss)
 
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val sheetSpotlightRegistry = remember { SpotlightRegistry() }
+    var activeSheetTourSteps by remember { mutableStateOf<List<SpotlightStep>?>(null) }
+
     // In-window overlay sheet (zIndex 50f) so MainActivity's root DraggableVoiceFab (Float.MAX_VALUE) stays OUTSIDE & ABOVE
+    CompositionLocalProvider(
+        LocalSpotlightRegistry provides sheetSpotlightRegistry,
+        LocalSheetSpotlightLauncher provides { steps ->
+            stopContinuousListening()
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            activeSheetTourSteps = steps
+        },
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1973,8 +2066,7 @@ fun GlobalVoiceSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .padding(bottom = 84.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -2060,9 +2152,27 @@ fun GlobalVoiceSheet(
                             active = showVoiceModeInfo,
                             tinted = true,
                         )
+                        PosSheetHelpButton(
+                            expanded = showSheetHelp,
+                            onToggle = {
+                                val next = !showSheetHelp
+                                if (next) stopContinuousListening()
+                                showSheetHelp = next
+                            },
+                        )
                         PosSheetCloseButton(onClick = onDismiss)
                     }
                 }
+                PosSheetInlineHelpCard(
+                    visible = showSheetHelp,
+                    title = stringResource(DesignR.string.tutorial_bs_step2_title),
+                    description = stringResource(DesignR.string.tutorial_bs_step2_desc),
+                    tip = stringResource(DesignR.string.tutorial_bs_step2_tip),
+                    spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.VOICE_AI),
+                    tourCtaLabel = stringResource(DesignR.string.sheet_cta_voice_ai),
+                    onBeforeStartTour = { stopContinuousListening() },
+                    onDismiss = { showSheetHelp = false },
+                )
 
                 // Positive, zero-jargon Voice Mode Info Banner (with explicit user-consent AI download CTA)
                 val resolvedCap = parserCapability
@@ -2151,7 +2261,9 @@ fun GlobalVoiceSheet(
                             shape = RoundedCornerShape(DailyPlazaRadii.xxl),
                             color = MaterialTheme.colorScheme.primaryContainer,
                             border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .spotlightTarget(PosSpotlightIds.SHEET_VOICE_AI_INPUT),
                         ) {
                             Column(
                                 modifier = Modifier
@@ -2213,7 +2325,9 @@ fun GlobalVoiceSheet(
                             shape = RoundedCornerShape(DailyPlazaRadii.xl),
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                             border = BorderStroke(1.dp, ext.primaryBorder),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .spotlightTarget(PosSpotlightIds.SHEET_VOICE_AI_INPUT),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -2257,7 +2371,9 @@ fun GlobalVoiceSheet(
                             }
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .spotlightTarget(PosSpotlightIds.SHEET_VOICE_AI_INPUT),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -2265,6 +2381,7 @@ fun GlobalVoiceSheet(
                                 value = commandText,
                                 onValueChange = { commandText = it },
                                 label = stringResource(DesignR.string.voice_type_to_test_hint),
+                                compactHeight = 48.dp,
                                 modifier = Modifier.weight(1f),
                             )
                             Button(
@@ -2275,7 +2392,7 @@ fun GlobalVoiceSheet(
                                     }
                                 },
                                 shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                modifier = Modifier.height(48.dp),
                             ) {
                                 Text(stringResource(DesignR.string.voice_parse_btn))
                             }
@@ -2370,31 +2487,43 @@ fun GlobalVoiceSheet(
 
                             previewItems.forEachIndexed { idx, item ->
                                 val isOptExpanded = expandedOptionalLineIds.contains(item.lineId)
-                                VerifyItemEditorCard(
-                                    item = item,
-                                    sourceEngine = activeParserEngine,
-                                    variantOptions = variantOptions,
-                                    brandOptions = brandOptions,
-                                    categoryOptions = categoryOptions,
-                                    showOptional = isOptExpanded,
-                                    onToggleOptional = {
-                                        expandedOptionalLineIds = if (isOptExpanded) {
-                                            expandedOptionalLineIds - item.lineId
-                                        } else {
-                                            expandedOptionalLineIds + item.lineId
-                                        }
-                                    },
-                                    totalLabelRes = DesignR.string.item_total_label,
-                                    onItemChange = { updated ->
-                                        previewItems = previewItems.mapIndexed { i, it ->
-                                            if (i == idx) updated else it
-                                        }
-                                    },
-                                    onDelete = {
-                                        previewItems = previewItems.filterIndexed { i, _ -> i != idx }
-                                        if (previewItems.isEmpty()) commandExecuted = false
-                                    },
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (idx == 0) {
+                                                Modifier.spotlightTarget(PosSpotlightIds.SHEET_VOICE_AI_PREVIEW)
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                ) {
+                                    VerifyItemEditorCard(
+                                        item = item,
+                                        sourceEngine = activeParserEngine,
+                                        variantOptions = variantOptions,
+                                        brandOptions = brandOptions,
+                                        categoryOptions = categoryOptions,
+                                        showOptional = isOptExpanded,
+                                        onToggleOptional = {
+                                            expandedOptionalLineIds = if (isOptExpanded) {
+                                                expandedOptionalLineIds - item.lineId
+                                            } else {
+                                                expandedOptionalLineIds + item.lineId
+                                            }
+                                        },
+                                        totalLabelRes = DesignR.string.item_total_label,
+                                        onItemChange = { updated ->
+                                            previewItems = previewItems.mapIndexed { i, it ->
+                                                if (i == idx) updated else it
+                                            }
+                                        },
+                                        onDelete = {
+                                            previewItems = previewItems.filterIndexed { i, _ -> i != idx }
+                                            if (previewItems.isEmpty()) commandExecuted = false
+                                        },
+                                    )
+                                }
                             }
 
                             Column(
@@ -2524,7 +2653,9 @@ fun GlobalVoiceSheet(
                     modifier = Modifier.align(Alignment.Start),
                 )
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .spotlightTarget(PosSpotlightIds.SHEET_VOICE_AI_CHIPS),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -2547,6 +2678,16 @@ fun GlobalVoiceSheet(
                 }
             }
         }
+        activeSheetTourSteps?.let { steps ->
+            PosSpotlightOverlay(
+                steps = steps,
+                registry = sheetSpotlightRegistry,
+                onComplete = { activeSheetTourSteps = null },
+                onDismiss = { activeSheetTourSteps = null },
+                modifier = Modifier.zIndex(900f),
+            )
+        }
+    }
     }
 }
 
@@ -2562,6 +2703,7 @@ private fun VerifyItemEditorCard(
     totalLabelRes: Int,
     onItemChange: (CartItem) -> Unit,
     onDelete: () -> Unit,
+    enableSpotlightTargets: Boolean = false,
 ) {
     val ext = MaterialTheme.extendedColors
     val isSmartBadge = sourceEngine == VoiceParserEngine.SMART_AI
@@ -2613,7 +2755,9 @@ private fun VerifyItemEditorCard(
                     shape = RoundedCornerShape(DailyPlazaRadii.lg),
                     color = MaterialTheme.colorScheme.errorContainer,
                     border = BorderStroke(1.dp, ext.errorBorder),
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_DELETE) else Modifier),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -2626,6 +2770,12 @@ private fun VerifyItemEditorCard(
                 }
             }
 
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_CORE) else Modifier),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             // Row 1: Full-width Item Name *
             OutlinedTextField(
                 value = item.name,
@@ -2673,6 +2823,8 @@ private fun VerifyItemEditorCard(
                         incrementEnabled = item.qty < 99,
                     )
                 }
+            }
+
             }
 
             // Grouped Optional Details Card: Variant, MRP, Brand, Category
@@ -2753,7 +2905,9 @@ private fun VerifyItemEditorCard(
                                 options = variantOptions,
                                 label = stringResource(DesignR.string.voice_preview_variant_label),
                                 placeholder = stringResource(DesignR.string.variant_hint),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_OPT_VARIANT) else Modifier),
                             )
                             OutlinedTextField(
                                 value = item.mrp?.takeIf { it > 0 }?.toString().orEmpty(),
@@ -2767,7 +2921,9 @@ private fun VerifyItemEditorCard(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_OPT_MRP) else Modifier),
                             )
                             TypeAheadSelectField(
                                 value = item.brand.orEmpty(),
@@ -2777,7 +2933,9 @@ private fun VerifyItemEditorCard(
                                 options = brandOptions,
                                 label = stringResource(DesignR.string.brand_label),
                                 placeholder = stringResource(DesignR.string.brand_hint),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_OPT_BRAND) else Modifier),
                             )
                             TypeAheadSelectField(
                                 value = item.category.orEmpty(),
@@ -2787,7 +2945,9 @@ private fun VerifyItemEditorCard(
                                 options = categoryOptions,
                                 label = stringResource(DesignR.string.category_label),
                                 placeholder = stringResource(DesignR.string.category_hint),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_OPT_CATEGORY) else Modifier),
                             )
                         }
                     }
@@ -2799,7 +2959,9 @@ private fun VerifyItemEditorCard(
                 shape = RoundedCornerShape(DailyPlazaRadii.lg),
                 color = ext.successContainer,
                 border = BorderStroke(1.dp, ext.successBorder),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_TOTAL) else Modifier),
             ) {
                 Row(
                     modifier = Modifier
@@ -2875,6 +3037,7 @@ fun ParsedItemsPreviewSheet(
             .map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
     }
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -2918,8 +3081,31 @@ fun ParsedItemsPreviewSheet(
                         }
                     }
                 }
-                PosSheetCloseButton(onClick = onDismiss)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PosSheetHelpButton(
+                        expanded = showSheetHelp,
+                        onToggle = {
+                            val next = !showSheetHelp
+                            showSheetHelp = next
+                            if (next) showOptional = true
+                        },
+                    )
+                    PosSheetCloseButton(onClick = onDismiss)
+                }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_bs_step3_title),
+                description = stringResource(DesignR.string.tutorial_bs_step3_desc),
+                tip = stringResource(DesignR.string.tutorial_bs_step3_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.PARSED_PREVIEW),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_parsed),
+                onBeforeStartTour = { showOptional = true },
+                onDismiss = { showSheetHelp = false },
+            )
 
             if (canToggleTotalSplit) {
                 val toggledRate = if (splitAsTotal) uniformRate * totalUnits else uniformRate / totalUnits
@@ -2946,6 +3132,10 @@ fun ParsedItemsPreviewSheet(
                 }
             }
 
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             items.forEachIndexed { idx, item ->
                 VerifyItemEditorCard(
                     item = item,
@@ -2969,7 +3159,9 @@ fun ParsedItemsPreviewSheet(
                             if (next.isEmpty()) onDismiss() else onItemsChange(next)
                         }
                     },
+                    enableSpotlightTargets = idx == 0,
                 )
+            }
             }
 
             Button(
@@ -2982,7 +3174,8 @@ fun ParsedItemsPreviewSheet(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp),
+                    .defaultMinSize(minHeight = 48.dp)
+                    .spotlightTarget(PosSpotlightIds.SHEET_PARSED_CONFIRM),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Check,

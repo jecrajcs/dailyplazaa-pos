@@ -63,10 +63,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.zIndex
 import com.dailyplazaa.pos.core.designsystem.components.LocalActiveSheetDepth
 import com.dailyplazaa.pos.core.designsystem.components.LocalPosSnackbarHostState
+import com.dailyplazaa.pos.core.designsystem.components.LocalHelpGuidesEnabled
+import com.dailyplazaa.pos.core.designsystem.components.LocalSpotlightRegistry
 import com.dailyplazaa.pos.core.designsystem.components.PosSnackbarHost
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightOverlay
 import com.dailyplazaa.pos.core.designsystem.components.PosTab
+import com.dailyplazaa.pos.core.designsystem.components.PosTutorialMenuSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosTutorialPrefs
+import com.dailyplazaa.pos.core.designsystem.components.PosTutorialTourId
+import com.dailyplazaa.pos.core.designsystem.components.SpotlightRegistry
 import com.dailyplazaa.pos.core.designsystem.components.TopShopAppBar
+import com.dailyplazaa.pos.core.designsystem.components.buildBillingTutorialSteps
 import com.dailyplazaa.pos.core.designsystem.components.showPosToast
+import kotlinx.coroutines.delay
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaTheme
 import com.dailyplazaa.pos.core.domain.model.AppRoute
 import com.dailyplazaa.pos.core.platform.permissions.PermissionPreRequestDialog
@@ -123,6 +132,15 @@ private fun DailyPlazaPosApp() {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val activeSheetDepth = remember { mutableIntStateOf(0) }
+    val spotlightRegistry = remember { SpotlightRegistry() }
+    var helpGuidesEnabled by remember { mutableStateOf(PosTutorialPrefs.isHelpGuidesEnabled(context)) }
+    var showTutorialMenu by remember { mutableStateOf(false) }
+    var activeTutorialTour by remember { mutableStateOf<PosTutorialTourId?>(null) }
+    var completedTours by remember {
+        mutableStateOf(
+            PosTutorialTourId.entries.filter { PosTutorialPrefs.isTourCompleted(context, it) }.toSet(),
+        )
+    }
 
     val billingVm: BillingViewModel = hiltViewModel()
     val billBookVm: BillBookViewModel = hiltViewModel()
@@ -306,12 +324,59 @@ private fun DailyPlazaPosApp() {
         }
     }
 
+    // Auto-launch Billing or Bill Book Spotlight Tour once on first visit to each screen
+    LaunchedEffect(currentRoute, helpGuidesEnabled) {
+        if (!helpGuidesEnabled || activeTutorialTour != null) return@LaunchedEffect
+        when (currentRoute) {
+            AppRoute.BILLING -> if (!PosTutorialPrefs.hasSeenAutoTour(context)) {
+                delay(650L)
+                if (currentRoute == AppRoute.BILLING && !PosTutorialPrefs.hasSeenAutoTour(context)) {
+                    PosTutorialPrefs.markAutoTourSeen(context)
+                    activeTutorialTour = PosTutorialTourId.FULL_BILLING_JOURNEY
+                }
+            }
+            AppRoute.BILL_BOOK -> if (!PosTutorialPrefs.hasSeenBillBookAutoTour(context)) {
+                delay(650L)
+                if (currentRoute == AppRoute.BILL_BOOK && !PosTutorialPrefs.hasSeenBillBookAutoTour(context)) {
+                    PosTutorialPrefs.markBillBookAutoTourSeen(context)
+                    activeTutorialTour = PosTutorialTourId.BILLBOOK_BASIC_JOURNEY
+                }
+            }
+            AppRoute.CUSTOMERS -> if (!PosTutorialPrefs.hasSeenCustomersAutoTour(context)) {
+                delay(650L)
+                if (currentRoute == AppRoute.CUSTOMERS && !PosTutorialPrefs.hasSeenCustomersAutoTour(context)) {
+                    PosTutorialPrefs.markCustomersAutoTourSeen(context)
+                    activeTutorialTour = PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY
+                }
+            }
+            AppRoute.SHOP_PROFILE -> if (shopState.shop.isRegistered && !PosTutorialPrefs.hasSeenShopAutoTour(context)) {
+                delay(650L)
+                if (currentRoute == AppRoute.SHOP_PROFILE &&
+                    shopState.shop.isRegistered &&
+                    !PosTutorialPrefs.hasSeenShopAutoTour(context)
+                ) {
+                    PosTutorialPrefs.markShopAutoTourSeen(context)
+                    activeTutorialTour = PosTutorialTourId.SHOP_BASIC_JOURNEY
+                }
+            }
+            AppRoute.SETTINGS -> if (!PosTutorialPrefs.hasSeenSettingsAutoTour(context)) {
+                delay(650L)
+                if (currentRoute == AppRoute.SETTINGS && !PosTutorialPrefs.hasSeenSettingsAutoTour(context)) {
+                    PosTutorialPrefs.markSettingsAutoTourSeen(context)
+                    activeTutorialTour = PosTutorialTourId.SETTINGS_BASIC_JOURNEY
+                }
+            }
+        }
+    }
+
     val isShopScreen = currentRoute == AppRoute.SHOP_PROFILE
     val checkoutDockVisible = currentRoute == AppRoute.BILLING && billingState.cart.isNotEmpty()
 
     CompositionLocalProvider(
         LocalPosSnackbarHostState provides snackbarHostState,
         LocalActiveSheetDepth provides activeSheetDepth,
+        LocalSpotlightRegistry provides spotlightRegistry,
+        LocalHelpGuidesEnabled provides helpGuidesEnabled,
     ) {
     // Root Box hosts Scaffold + Global DraggableVoiceFab + Topmost Snackbar overlay
     Box(modifier = Modifier.fillMaxSize().clearFocusOnOutsideTap()) {
@@ -367,11 +432,15 @@ private fun DailyPlazaPosApp() {
                             billingVm.onIntent(BillingIntent.OpenScanner(true))
                         }
                     },
+                    onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.BLANK_SCREEN_ADD_BILL }) else null,
+                    onOpenCartTour = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.CART_MANAGEMENT_JOURNEY }) else null,
                     modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
                 )
                 AppRoute.BILL_BOOK -> BillBookScreen(
                     state = billBookState,
                     onIntent = billBookVm::onIntent,
+                    onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.BILLBOOK_BASIC_JOURNEY }) else null,
+                    onOpenReceiptReturnTour = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.RECEIPT_RETURN_JOURNEY }) else null,
                     modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
                 )
                 AppRoute.CUSTOMERS -> CustomersScreen(
@@ -383,6 +452,7 @@ private fun DailyPlazaPosApp() {
                         currentRoute = AppRoute.BILLING
                         showPosToast(context, context.getString(DesignR.string.customers_selected_for_bill_toast, cust.name))
                     },
+                    onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY }) else null,
                     modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
                 )
                 AppRoute.SETTINGS -> SettingsScreen(
@@ -395,6 +465,20 @@ private fun DailyPlazaPosApp() {
                     onResetDemoDb = settingsVm::resetDemoDatabase,
                     onWipeAll = settingsVm::wipeAll,
                     onOpenSupport = settingsVm::openSupportEmail,
+                    helpGuidesEnabled = helpGuidesEnabled,
+                    onSetHelpGuidesEnabled = { enabled ->
+                        helpGuidesEnabled = enabled
+                        PosTutorialPrefs.setHelpGuidesEnabled(context, enabled)
+                    },
+                    onOpenTutorials = { showTutorialMenu = true },
+                    onOpenOverdueTour = if (helpGuidesEnabled) ({
+                        selectedTab = PosTab.CUSTOMERS
+                        currentRoute = AppRoute.CUSTOMERS
+                        activeTutorialTour = PosTutorialTourId.OVERDUE_RECOVERY_JOURNEY
+                    }) else null,
+                    onOpenPermissionsVoiceTour = if (helpGuidesEnabled) ({
+                        activeTutorialTour = PosTutorialTourId.PERMISSIONS_VOICE_AI_JOURNEY
+                    }) else null,
                     modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
                 )
                 AppRoute.SHOP_PROFILE -> ShopProfileScreen(
@@ -414,6 +498,13 @@ private fun DailyPlazaPosApp() {
                             shopVm.onIntent(ShopIntent.LookupLocation)
                         }
                     },
+                    onOpenTutorials = if (helpGuidesEnabled) ({
+                        activeTutorialTour = if (shopState.shop.isRegistered) {
+                            PosTutorialTourId.SHOP_BASIC_JOURNEY
+                        } else {
+                            PosTutorialTourId.SHOP_REGISTRATION_JOURNEY
+                        }
+                    }) else null,
                     modifier = Modifier.imePadding(),
                 )
             }
@@ -489,6 +580,31 @@ private fun DailyPlazaPosApp() {
             )
         }
 
+        // Interactive Step-by-Step Spotlight Coach-Mark Overlay (renders above Scaffold & DraggableVoiceFab)
+        activeTutorialTour?.let { tourId ->
+            val steps = buildBillingTutorialSteps(tourId)
+            PosSpotlightOverlay(
+                steps = steps,
+                registry = spotlightRegistry,
+                onComplete = {
+                    PosTutorialPrefs.markTourCompleted(context, tourId)
+                    completedTours = completedTours + tourId
+                    activeTutorialTour = null
+                    showPosToast(context, context.getString(DesignR.string.tutorial_completed_toast))
+                },
+                onDismiss = {
+                    when (tourId) {
+                        PosTutorialTourId.BILLBOOK_BASIC_JOURNEY -> PosTutorialPrefs.markBillBookAutoTourSeen(context)
+                        PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY -> PosTutorialPrefs.markCustomersAutoTourSeen(context)
+                        PosTutorialTourId.SHOP_BASIC_JOURNEY -> PosTutorialPrefs.markShopAutoTourSeen(context)
+                        PosTutorialTourId.SETTINGS_BASIC_JOURNEY -> PosTutorialPrefs.markSettingsAutoTourSeen(context)
+                        else -> PosTutorialPrefs.markAutoTourSeen(context)
+                    }
+                    activeTutorialTour = null
+                },
+            )
+        }
+
         // Always-in-front bottom notification host (above FABs & bars; handed off to PosModalBottomSheet when a sheet is open)
         if (activeSheetDepth.intValue == 0) {
             PosSnackbarHost(
@@ -501,6 +617,54 @@ private fun DailyPlazaPosApp() {
                     .zIndex(1000f),
             )
         }
+    }
+
+    // Interactive Tutorial Menu Bottom Sheet
+    if (showTutorialMenu) {
+        PosTutorialMenuSheet(
+            completedTours = completedTours,
+            onStartTour = { tourId ->
+                showTutorialMenu = false
+                showHisaabSheet = false
+                showVoiceSheet = false
+                when (tourId) {
+                    PosTutorialTourId.BILLBOOK_BASIC_JOURNEY,
+                    PosTutorialTourId.BILLBOOK_SHEETS_GUIDE,
+                    PosTutorialTourId.RECEIPT_RETURN_JOURNEY -> {
+                        selectedTab = PosTab.BILL_BOOK
+                        currentRoute = AppRoute.BILL_BOOK
+                    }
+                    PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY,
+                    PosTutorialTourId.CUSTOMER_SHEETS_GUIDE,
+                    PosTutorialTourId.OVERDUE_RECOVERY_JOURNEY -> {
+                        selectedTab = PosTab.CUSTOMERS
+                        currentRoute = AppRoute.CUSTOMERS
+                    }
+                    PosTutorialTourId.SHOP_BASIC_JOURNEY,
+                    PosTutorialTourId.SHOP_SHEETS_GUIDE,
+                    PosTutorialTourId.SHOP_REGISTRATION_JOURNEY -> {
+                        currentRoute = AppRoute.SHOP_PROFILE
+                    }
+                    PosTutorialTourId.SETTINGS_BASIC_JOURNEY,
+                    PosTutorialTourId.PERMISSIONS_VOICE_AI_JOURNEY -> {
+                        selectedTab = PosTab.SETTINGS
+                        currentRoute = AppRoute.SETTINGS
+                    }
+                    PosTutorialTourId.HISAAB_BASIC_JOURNEY -> {
+                        if (currentRoute == AppRoute.SHOP_PROFILE) {
+                            selectedTab = PosTab.BILL
+                            currentRoute = AppRoute.BILLING
+                        }
+                    }
+                    else -> {
+                        selectedTab = PosTab.BILL
+                        currentRoute = AppRoute.BILLING
+                    }
+                }
+                activeTutorialTour = tourId
+            },
+            onDismiss = { showTutorialMenu = false },
+        )
     }
 
     // Hisaab Ledger Sheet

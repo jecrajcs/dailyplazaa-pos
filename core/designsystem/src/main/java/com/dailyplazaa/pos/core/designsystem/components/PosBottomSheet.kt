@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -109,6 +110,16 @@ fun PosModalBottomSheet(
     ) {
         val focusManager = LocalFocusManager.current
         val keyboardController = LocalSoftwareKeyboardController.current
+        val sheetSpotlightRegistry = remember { SpotlightRegistry() }
+        var activeSheetTourSteps by remember { mutableStateOf<List<SpotlightStep>?>(null) }
+        CompositionLocalProvider(
+            LocalSpotlightRegistry provides sheetSpotlightRegistry,
+            LocalSheetSpotlightLauncher provides { steps ->
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+                activeSheetTourSteps = steps
+            },
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -191,6 +202,16 @@ fun PosModalBottomSheet(
                         .zIndex(1000f),
                 )
             }
+            activeSheetTourSteps?.let { steps ->
+                PosSpotlightOverlay(
+                    steps = steps,
+                    registry = sheetSpotlightRegistry,
+                    onComplete = { activeSheetTourSteps = null },
+                    onDismiss = { activeSheetTourSteps = null },
+                    modifier = Modifier.zIndex(900f),
+                )
+            }
+        }
         }
     }
 }

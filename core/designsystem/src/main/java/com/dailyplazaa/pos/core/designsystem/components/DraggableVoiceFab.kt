@@ -152,6 +152,7 @@ fun DraggableVoiceFab(
                         },
                     )
                 }
+                .spotlightTarget(PosSpotlightIds.BILLING_VOICE_FAB)
                 .clickable(onClick = onClick)
                 .testTag(PosTestTags.GLOBAL_VOICE_FAB),
             contentAlignment = Alignment.Center,

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +42,12 @@ import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
+import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
+import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetCloseButton
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
@@ -73,6 +81,7 @@ fun CustomerEditorSheet(
     val phoneRequiredError = stringResource(DesignR.string.customer_phone_required_udhaar)
     val phoneInvalidError = stringResource(DesignR.string.customer_phone_invalid_error)
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -120,8 +129,23 @@ fun CustomerEditorSheet(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                PosSheetCloseButton(onClick = onDismiss)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    PosSheetCloseButton(onClick = onDismiss)
+                }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_cs_step1_title),
+                description = stringResource(DesignR.string.tutorial_cs_step1_desc),
+                tip = stringResource(DesignR.string.tutorial_cs_step1_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.CUSTOMER_EDITOR),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_cust_edit),
+                onDismiss = { showSheetHelp = false },
+            )
 
             PosOutlinedTextField(
                 value = name,
@@ -131,7 +155,9 @@ fun CustomerEditorSheet(
                 },
                 label = stringResource(DesignR.string.customer_name_required_hint),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_CUST_EDIT_FIELDS),
             )
 
             PosOutlinedTextField(
@@ -146,7 +172,9 @@ fun CustomerEditorSheet(
                 ),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_CUST_EDIT_MOBILE),
             )
 
             formError?.let {
@@ -158,7 +186,12 @@ fun CustomerEditorSheet(
             }
 
             // Who came? (3-column equal grid)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_CUST_EDIT_PROFILE),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = stringResource(DesignR.string.customer_who_came_label),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -201,7 +234,12 @@ fun CustomerEditorSheet(
             }
 
             // Age Group (2x2 equal grid)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_CUST_EDIT_AGE),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = stringResource(DesignR.string.customer_age_group_label),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -279,8 +317,15 @@ fun CustomerEditorSheet(
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp),
+                    .defaultMinSize(minHeight = 48.dp)
+                    .spotlightTarget(PosSpotlightIds.SHEET_CUST_EDIT_SAVE),
             ) {
+                Icon(
+                    imageVector = if (isEditing) PosIcons.CircleCheck else PosIcons.UserPlus,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(
                         if (isEditing) DesignR.string.customer_save_changes

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Storefront
@@ -54,6 +55,7 @@ fun TopShopAppBar(
     onOpenShopProfile: () -> Unit,
     onOpenLedger: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTutorials: (() -> Unit)? = null,
 ) {
     val ext = MaterialTheme.extendedColors
     val defaultName = stringResource(R.string.default_shop_name)
@@ -168,6 +170,7 @@ fun TopShopAppBar(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 44.dp)
+                            .spotlightTarget(PosSpotlightIds.TOP_BAR_LEDGER)
                             .testTag(PosTestTags.TOP_BAR_LEDGER),
                     ) {
                         Row(
@@ -203,6 +206,28 @@ fun TopShopAppBar(
                                         softWrap = false,
                                     )
                                 }
+                            }
+                        }
+                    }
+
+                    // Action 1B: Tutorial / Help Menu button
+                    if (onOpenTutorials != null) {
+                        Surface(
+                            onClick = onOpenTutorials,
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, ext.primaryBorder),
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag(PosTestTags.TOP_BAR_TUTORIAL),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                    contentDescription = stringResource(R.string.tutorial_menu_title),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
                             }
                         }
                     }

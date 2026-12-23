@@ -21,6 +21,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,6 +40,12 @@ import androidx.lifecycle.viewModelScope
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
+import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
+import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
@@ -146,6 +156,7 @@ fun HisaabSheet(
     val ext = MaterialTheme.extendedColors
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.82f).dp
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier
@@ -185,24 +196,39 @@ fun HisaabSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Surface(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    Surface(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.defaultMinSize(minHeight = 40.dp),
                     ) {
-                        Text(
-                            text = stringResource(DesignR.string.close_short),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.close_short),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_hisaab_step2_title),
+                description = stringResource(DesignR.string.tutorial_hisaab_step2_desc),
+                tip = stringResource(DesignR.string.tutorial_hisaab_step2_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.HISAAB),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_hisaab),
+                onDismiss = { showSheetHelp = false },
+            )
 
             // 1. Uncatalogued Sold Items Amber Card
             if (state.uncataloguedItems.isNotEmpty()) {
@@ -266,7 +292,9 @@ fun HisaabSheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .spotlightTarget(PosSpotlightIds.SHEET_HISAAB_BODY),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -287,21 +315,27 @@ fun HisaabSheet(
                             value = "₹${state.todayCash}",
                             valueColor = ext.successDark,
                             borderColor = ext.successBorder,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .spotlightTarget(PosSpotlightIds.SHEET_HISAAB_CASH),
                         )
                         HisaabTile(
                             label = stringResource(DesignR.string.pay_upi),
                             value = "₹${state.todayUpi}",
                             valueColor = MaterialTheme.colorScheme.primary,
                             borderColor = ext.primaryBorder,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .spotlightTarget(PosSpotlightIds.SHEET_HISAAB_UPI),
                         )
                         HisaabTile(
                             label = stringResource(DesignR.string.hisaab_today_credit),
                             value = "₹${state.todayCredit}",
                             valueColor = ext.errorDark,
                             borderColor = ext.errorBorder,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .spotlightTarget(PosSpotlightIds.SHEET_HISAAB_CREDIT),
                         )
                     }
                 }
@@ -318,37 +352,44 @@ fun HisaabSheet(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .spotlightTarget(PosSpotlightIds.SHEET_HISAAB_PENDING_UDHAAR),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = stringResource(DesignR.string.hisaab_pending_udhaar_count, state.totalPendingBillCount),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = ext.errorOnContainer,
-                        )
-                        Text(
-                            text = "₹${state.pendingToday + state.pendingOlder}",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = ext.errorDark,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HisaabInlinePill(
-                            label = stringResource(DesignR.string.hisaab_today_label),
-                            value = "₹${state.pendingToday}",
-                            valueColor = ext.errorDark,
-                            border = ext.errorBorder,
-                            modifier = Modifier.weight(1f),
-                        )
-                        HisaabInlinePill(
-                            label = stringResource(DesignR.string.hisaab_older_label),
-                            value = "₹${state.pendingOlder}",
-                            valueColor = MaterialTheme.colorScheme.onSurface,
-                            border = ext.errorBorder,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.hisaab_pending_udhaar_count, state.totalPendingBillCount),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = ext.errorOnContainer,
+                            )
+                            Text(
+                                text = "₹${state.pendingToday + state.pendingOlder}",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = ext.errorDark,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            HisaabInlinePill(
+                                label = stringResource(DesignR.string.hisaab_today_label),
+                                value = "₹${state.pendingToday}",
+                                valueColor = ext.errorDark,
+                                border = ext.errorBorder,
+                                modifier = Modifier.weight(1f),
+                            )
+                            HisaabInlinePill(
+                                label = stringResource(DesignR.string.hisaab_older_label),
+                                value = "₹${state.pendingOlder}",
+                                valueColor = MaterialTheme.colorScheme.onSurface,
+                                border = ext.errorBorder,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                     if (state.dueRows.isNotEmpty()) {
                         Text(
@@ -407,7 +448,8 @@ fun HisaabSheet(
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
+                            .defaultMinSize(minHeight = 48.dp)
+                            .spotlightTarget(PosSpotlightIds.SHEET_HISAAB_VIEW_ALL_CREDIT),
                     ) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

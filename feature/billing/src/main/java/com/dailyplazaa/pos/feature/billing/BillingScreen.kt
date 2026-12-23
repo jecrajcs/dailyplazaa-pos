@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Edit
@@ -82,6 +83,9 @@ import androidx.compose.ui.unit.sp
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
+import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import com.dailyplazaa.pos.core.designsystem.components.PosSearchTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosQuantityStepper
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
@@ -105,6 +109,8 @@ fun BillingScreen(
     onRequestVoice: () -> Unit,
     onRequestCameraPermissionInSheet: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTutorials: (() -> Unit)? = null,
+    onOpenCartTour: (() -> Unit)? = null,
 ) {
     val quickRowState = rememberLazyListState()
 
@@ -128,7 +134,9 @@ fun BillingScreen(
                 onAddAmount = { onIntent(BillingIntent.AddAmountFromSearch) },
                 onAddText = { onIntent(BillingIntent.ParseSearchTextToPreview) },
                 onScanClick = onRequestScan,
-                modifier = Modifier.padding(horizontal = 12.dp),
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .spotlightTarget(PosSpotlightIds.BILLING_SEARCH_BAR),
             )
 
             // Render Quick-Add LazyRow only when items exist so empty state keeps uniform top/bottom padding
@@ -139,6 +147,7 @@ fun BillingScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .spotlightTarget(PosSpotlightIds.BILLING_QUICK_ADD_ROW)
                         .testTag(PosTestTags.BILLING_QUICK_ADD_ROW),
                 ) {
                     items(
@@ -176,17 +185,39 @@ fun BillingScreen(
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                         color = MaterialTheme.extendedColors.onSurfaceStrong,
                     )
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = stringResource(DesignR.string.newest_on_top),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .spotlightTarget(PosSpotlightIds.BILLING_NEWEST_CHIP)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.newest_on_top),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (onOpenCartTour != null) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onOpenCartTour),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                    contentDescription = stringResource(DesignR.string.tutorial_menu_title),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -195,6 +226,7 @@ fun BillingScreen(
                 EmptyCartState(
                     onScan = onRequestScan,
                     onSpeak = onRequestVoice,
+                    onOpenTutorials = onOpenTutorials,
                     modifier = Modifier.weight(1f),
                 )
             } else {
@@ -209,14 +241,22 @@ fun BillingScreen(
                         items = state.cart,
                         key = { _, item -> item.lineId },
                     ) { index, item ->
-                        CartItemCard(
-                            item = item,
-                            isNewest = index == 0,
-                            onIncrement = { onIntent(BillingIntent.UpdateCartQty(item.lineId, 1)) },
-                            onDecrement = { onIntent(BillingIntent.UpdateCartQty(item.lineId, -1)) },
-                            onRename = { onIntent(BillingIntent.OpenEditCartItemSheet(item)) },
-                            onDelete = { onIntent(BillingIntent.RemoveCartItem(item.lineId)) },
-                        )
+                        Box(
+                            modifier = if (index == 0) {
+                                Modifier.spotlightTarget(PosSpotlightIds.BILLING_FIRST_CART_ITEM)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            CartItemCard(
+                                item = item,
+                                isNewest = index == 0,
+                                onIncrement = { onIntent(BillingIntent.UpdateCartQty(item.lineId, 1)) },
+                                onDecrement = { onIntent(BillingIntent.UpdateCartQty(item.lineId, -1)) },
+                                onRename = { onIntent(BillingIntent.OpenEditCartItemSheet(item)) },
+                                onDelete = { onIntent(BillingIntent.RemoveCartItem(item.lineId)) },
+                            )
+                        }
                     }
                 }
             }
@@ -602,72 +642,110 @@ private fun QuickAddCard(
 private fun EmptyCartState(
     onScan: () -> Unit,
     onSpeak: () -> Unit,
+    onOpenTutorials: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val ext = MaterialTheme.extendedColors
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            .padding(horizontal = 12.dp, vertical = 16.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            border = BorderStroke(1.dp, ext.primaryBorder),
-            modifier = Modifier.size(52.dp),
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = PosIcons.ReceiptIndianRupee,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp),
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, ext.primaryBorder),
+                modifier = Modifier.size(52.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = PosIcons.ReceiptIndianRupee,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = stringResource(DesignR.string.empty_cart_title),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(DesignR.string.empty_cart_subtitle),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 310.dp)
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.BILLING_EMPTY_ACTIONS),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                EmptyActionTile(
+                    icon = PosIcons.ScanBarcode,
+                    iconBg = MaterialTheme.colorScheme.primaryContainer,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = stringResource(DesignR.string.action_scan),
+                    subtitle = stringResource(DesignR.string.action_scan_sub),
+                    onClick = onScan,
+                    modifier = Modifier.weight(1f),
+                )
+                EmptyActionTile(
+                    icon = PosIcons.Mic,
+                    iconBg = MaterialTheme.colorScheme.secondaryContainer,
+                    iconTint = MaterialTheme.colorScheme.secondary,
+                    title = stringResource(DesignR.string.action_speak_ai),
+                    subtitle = stringResource(DesignR.string.action_speak_ai_sub),
+                    onClick = onSpeak,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(
-                text = stringResource(DesignR.string.empty_cart_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(DesignR.string.empty_cart_subtitle),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-        Row(
-            modifier = Modifier
-                .widthIn(max = 310.dp)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            EmptyActionTile(
-                icon = PosIcons.ScanBarcode,
-                iconBg = MaterialTheme.colorScheme.primaryContainer,
-                iconTint = MaterialTheme.colorScheme.primary,
-                title = stringResource(DesignR.string.action_scan),
-                subtitle = stringResource(DesignR.string.action_scan_sub),
-                onClick = onScan,
-                modifier = Modifier.weight(1f),
-            )
-            EmptyActionTile(
-                icon = PosIcons.Mic,
-                iconBg = MaterialTheme.colorScheme.secondaryContainer,
-                iconTint = MaterialTheme.colorScheme.secondary,
-                title = stringResource(DesignR.string.action_speak_ai),
-                subtitle = stringResource(DesignR.string.action_speak_ai_sub),
-                onClick = onSpeak,
-                modifier = Modifier.weight(1f),
-            )
+        if (onOpenTutorials != null) {
+            Surface(
+                onClick = onOpenTutorials,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, ext.primaryBorder),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .defaultMinSize(minHeight = 34.dp)
+                    .testTag(PosTestTags.BILLING_TUTORIAL_BTN),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = stringResource(DesignR.string.tutorial_blank_screen_cta),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
         }
     }
 }
@@ -849,7 +927,9 @@ private fun CartItemCard(
                         shape = RoundedCornerShape(DailyPlazaRadii.md),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
                         border = BorderStroke(1.dp, ext.primaryBorder),
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier
+                            .size(32.dp)
+                            .then(if (isNewest) Modifier.spotlightTarget(PosSpotlightIds.BILLING_FIRST_ITEM_EDIT) else Modifier),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -865,7 +945,9 @@ private fun CartItemCard(
                         shape = RoundedCornerShape(DailyPlazaRadii.md),
                         color = MaterialTheme.colorScheme.errorContainer,
                         border = BorderStroke(1.dp, ext.errorBorder),
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier
+                            .size(32.dp)
+                            .then(if (isNewest) Modifier.spotlightTarget(PosSpotlightIds.BILLING_FIRST_ITEM_DELETE) else Modifier),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -882,6 +964,7 @@ private fun CartItemCard(
                     qty = item.qty,
                     onDecrement = onDecrement,
                     onIncrement = onIncrement,
+                    modifier = if (isNewest) Modifier.spotlightTarget(PosSpotlightIds.BILLING_FIRST_ITEM_STEPPER) else Modifier,
                 )
             }
         }
@@ -917,7 +1000,11 @@ private fun CheckoutDock(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .spotlightTarget(PosSpotlightIds.BILLING_CHECKOUT_TOTAL),
+                    ) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.Bottom,
@@ -966,6 +1053,7 @@ private fun CheckoutDock(
                     }
 
                     Row(
+                        modifier = Modifier.spotlightTarget(PosSpotlightIds.BILLING_CUSTOMER_DISCOUNT),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -977,6 +1065,7 @@ private fun CheckoutDock(
                             border = BorderStroke(1.dp, if (hasDisc) MaterialTheme.colorScheme.primary else ext.primaryBorder),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 44.dp)
+                                .spotlightTarget(PosSpotlightIds.BILLING_DISCOUNT_BTN)
                                 .testTag(PosTestTags.BILLING_DISCOUNT_BTN),
                         ) {
                             Box(
@@ -1007,6 +1096,7 @@ private fun CheckoutDock(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 44.dp)
                                 .widthIn(max = 148.dp)
+                                .spotlightTarget(PosSpotlightIds.BILLING_CUSTOMER_BTN)
                                 .testTag(PosTestTags.BILLING_CUSTOMER_BTN),
                         ) {
                             Row(
@@ -1041,7 +1131,9 @@ private fun CheckoutDock(
 
                 // Row 2: 4 Payment Buttons
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .spotlightTarget(PosSpotlightIds.BILLING_PAY_MODES),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     PayModeButton(
@@ -1053,6 +1145,7 @@ private fun CheckoutDock(
                         onClick = { onPay(PaymentMode.CASH) },
                         modifier = Modifier
                             .weight(1f)
+                            .spotlightTarget(PosSpotlightIds.BILLING_PAY_CASH)
                             .testTag(PosTestTags.BILLING_PAY_CASH),
                     )
                     PayModeButton(
@@ -1064,6 +1157,7 @@ private fun CheckoutDock(
                         onClick = { onPay(PaymentMode.UPI) },
                         modifier = Modifier
                             .weight(1f)
+                            .spotlightTarget(PosSpotlightIds.BILLING_PAY_UPI)
                             .testTag(PosTestTags.BILLING_PAY_UPI),
                     )
                     val hasCust = state.selectedCustomer != null
@@ -1076,6 +1170,7 @@ private fun CheckoutDock(
                         onClick = { onPay(PaymentMode.CREDIT) },
                         modifier = Modifier
                             .weight(1f)
+                            .spotlightTarget(PosSpotlightIds.BILLING_PAY_CREDIT)
                             .testTag(PosTestTags.BILLING_PAY_CREDIT),
                     )
                     PayModeButton(
@@ -1087,6 +1182,7 @@ private fun CheckoutDock(
                         onClick = { onPay(PaymentMode.SPLIT) },
                         modifier = Modifier
                             .weight(1f)
+                            .spotlightTarget(PosSpotlightIds.BILLING_PAY_SPLIT)
                             .testTag(PosTestTags.BILLING_PAY_SPLIT),
                     )
                 }

@@ -25,7 +25,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
 import com.dailyplazaa.pos.core.designsystem.components.ProductThumbnail
+import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import java.io.File
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +40,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.CameraAlt
@@ -99,6 +102,10 @@ import com.dailyplazaa.pos.core.designsystem.components.PurchaseCatalogShowcaseV
 import com.dailyplazaa.pos.core.designsystem.components.TopSellingSkusShowcaseVisual
 import com.dailyplazaa.pos.core.designsystem.components.VerifiedReceiptShowcaseVisual
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
+import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
 import com.dailyplazaa.pos.core.designsystem.components.TypeAheadSelectField
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
@@ -123,6 +130,7 @@ fun ShopProfileScreen(
     onPickPhoto: () -> Unit,
     onRequestLocation: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTutorials: (() -> Unit)? = null,
 ) {
     val ext = MaterialTheme.extendedColors
     val showForm = !state.shop.isRegistered || state.editingProfile
@@ -188,26 +196,72 @@ fun ShopProfileScreen(
             },
             actions = {
                 if (!showForm) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(end = 10.dp),
+                    ) {
+                        if (onOpenTutorials != null) {
+                            Surface(
+                                onClick = onOpenTutorials,
+                                shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(1.dp, ext.primaryBorder),
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag(PosTestTags.SHOP_TUTORIAL_BTN),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                        contentDescription = stringResource(DesignR.string.tutorial_menu_title),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Surface(
+                            onClick = { onIntent(ShopIntent.SetEditingProfile(true)) },
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, ext.primaryBorder),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 44.dp)
+                                .spotlightTarget(PosSpotlightIds.SHOP_EDIT_OR_SAVE)
+                                .testTag(PosTestTags.SHOP_EDIT_BTN),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Outlined.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = stringResource(DesignR.string.shop_edit),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                } else if (introDismissed && onOpenTutorials != null) {
                     Surface(
-                        onClick = { onIntent(ShopIntent.SetEditingProfile(true)) },
+                        onClick = onOpenTutorials,
                         shape = RoundedCornerShape(DailyPlazaRadii.xl),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         border = BorderStroke(1.dp, ext.primaryBorder),
                         modifier = Modifier
                             .padding(end = 10.dp)
-                            .defaultMinSize(minHeight = 44.dp)
-                            .testTag(PosTestTags.SHOP_EDIT_BTN),
+                            .size(44.dp)
+                            .testTag(PosTestTags.SHOP_TUTORIAL_BTN),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                            Text(
-                                text = stringResource(DesignR.string.shop_edit),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                contentDescription = stringResource(DesignR.string.tutorial_menu_title),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                     }
@@ -338,7 +392,9 @@ private fun ShopDashboardBody(
                 color = Color.Transparent,
                 border = BorderStroke(1.dp, ext.heroBorder.copy(alpha = 0.6f)),
                 shadowElevation = 6.dp,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHOP_HERO_OR_PREVIEW),
             ) {
                 Column(
                     modifier = Modifier.background(
@@ -636,7 +692,9 @@ private fun ShopDashboardBody(
                 shape = RoundedCornerShape(DailyPlazaRadii.xxl),
                 color = Color.White,
                 border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHOP_SUMMARY_CARD),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -849,7 +907,8 @@ private fun ShopDashboardBody(
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp),
+                            .height(46.dp)
+                            .spotlightTarget(PosSpotlightIds.SHOP_CATALOG_CARD),
                     ) {
                         Text(
                             text = if (uncataloguedCount > 0) {
@@ -1097,7 +1156,9 @@ private fun ShopDashboardBody(
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5)),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .spotlightTarget(PosSpotlightIds.SHOP_PURCHASE_CARD),
                                 ) {
                                     Text(
                                         text = ctaLabel,
@@ -1207,7 +1268,8 @@ private fun ShopDashboardBody(
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp),
+                                .height(46.dp)
+                                .spotlightTarget(PosSpotlightIds.SHOP_TOP_SELLING_CARD),
                         ) {
                             Text(
                                 text = stringResource(DesignR.string.shop_top_selling_view_all, state.topSelling.size),
@@ -1632,7 +1694,8 @@ private fun ShopFormBody(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp),
+                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)
+                .spotlightTarget(PosSpotlightIds.SHOP_HERO_OR_PREVIEW),
         ) {
                 Surface(
                     shape = RoundedCornerShape(DailyPlazaRadii.xxl),
@@ -2079,7 +2142,9 @@ private fun ShopFormBody(
                                     shape = RoundedCornerShape(DailyPlazaRadii.lg),
                                     color = MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(1.dp, ext.primaryBorder),
-                                    modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 36.dp)
+                                        .spotlightTarget(PosSpotlightIds.SHOP_FORM_LOCATION_BTN),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 9.dp),
@@ -2355,6 +2420,7 @@ private fun ShopFormBody(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 50.dp)
+                            .spotlightTarget(PosSpotlightIds.SHOP_EDIT_OR_SAVE)
                             .testTag(PosTestTags.SHOP_SAVE_BTN),
                     ) {
                         Icon(
@@ -2569,6 +2635,7 @@ private fun CatalogUpdateSheet(
     )
     val genericNames = setOf("general item", "सामान्य आइटम")
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.heightIn(max = maxHeight)) {
         if (formMode != null) {
             val sellNum = itemRate.toIntOrNull() ?: 0
@@ -2612,20 +2679,37 @@ private fun CatalogUpdateSheet(
                                 color = Color(0xFF64748B),
                             )
                         }
-                        TextButton(
-                            onClick = { formMode = null },
-                            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = stringResource(DesignR.string.catalog_form_back),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = Color(0xFF4338CA),
-                            )
+                            PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                            TextButton(
+                                onClick = { formMode = null },
+                                modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(DesignR.string.catalog_form_back),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = Color(0xFF4338CA),
+                                )
+                            }
                         }
                     }
+                }
+                item {
+                    PosSheetInlineHelpCard(
+                        visible = showSheetHelp,
+                        title = stringResource(DesignR.string.tutorial_ss_step2_title),
+                        description = stringResource(DesignR.string.tutorial_ss_step2_desc),
+                        tip = stringResource(DesignR.string.tutorial_ss_step2_tip),
+                        spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.CATALOG_UPDATE),
+                        tourCtaLabel = stringResource(DesignR.string.sheet_cta_shop_list),
+                        onDismiss = { showSheetHelp = false },
+                    )
                 }
 
                 // Top Primary Fields: Name + Variant side-by-side, then Sale Price *
@@ -2874,20 +2958,35 @@ private fun CatalogUpdateSheet(
                             color = Color(0xFF64748B),
                         )
                     }
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = stringResource(DesignR.string.close),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = Color(0xFF64748B),
-                        )
+                        PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.close),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color(0xFF64748B),
+                            )
+                        }
                     }
                 }
+                PosSheetInlineHelpCard(
+                    visible = showSheetHelp,
+                    title = stringResource(DesignR.string.tutorial_ss_step2_title),
+                    description = stringResource(DesignR.string.tutorial_ss_step2_desc),
+                    tip = stringResource(DesignR.string.tutorial_ss_step2_tip),
+                    spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.CATALOG_UPDATE),
+                    tourCtaLabel = stringResource(DesignR.string.sheet_cta_shop_list),
+                    onDismiss = { showSheetHelp = false },
+                )
 
                 // Segmented Tabs (1:1 Prototype)
                 Surface(
@@ -3221,6 +3320,7 @@ private fun PurchasePriceSheet(
         buyVal != null && (buyVal <= 0 || buyVal > item.rate)
     }
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.heightIn(max = maxHeight)) {
         Column(
             modifier = Modifier
@@ -3253,25 +3353,41 @@ private fun PurchasePriceSheet(
                         color = Color(0xFF64748B),
                     )
                 }
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(DesignR.string.close),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = Color(0xFF64748B),
-                    )
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                    ) {
+                        Text(
+                            text = stringResource(DesignR.string.close),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color(0xFF64748B),
+                        )
+                    }
                 }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_ss_step3_title),
+                description = stringResource(DesignR.string.tutorial_ss_step3_desc),
+                tip = stringResource(DesignR.string.tutorial_ss_step3_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.PURCHASE_RATES),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_shop_list),
+                onDismiss = { showSheetHelp = false },
+            )
 
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .weight(1f, fill = false)
+                    .spotlightTarget(PosSpotlightIds.SHEET_SHOP_LIST),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(catalog, key = { it.itemId }) { item ->
@@ -3573,6 +3689,7 @@ private fun TopSellingItemsSheet(
         if (q.isEmpty()) rankedItems else rankedItems.filter { (_, it) -> it.name.lowercase().contains(q) }
     }
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -3610,23 +3727,40 @@ private fun TopSellingItemsSheet(
                         color = Color(0xFF64748B),
                     )
                 }
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(DesignR.string.close),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFF64748B),
-                    )
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                    ) {
+                        Text(
+                            text = stringResource(DesignR.string.close),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFF64748B),
+                        )
+                    }
                 }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_ss_step4_title),
+                description = stringResource(DesignR.string.tutorial_ss_step4_desc),
+                tip = stringResource(DesignR.string.tutorial_ss_step4_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.TOP_SELLING),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_shop_list),
+                onDismiss = { showSheetHelp = false },
+            )
 
             PosSearchTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = stringResource(DesignR.string.shop_top_selling_search_hint),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_SHOP_LIST),
             )
 
             if (filtered.isEmpty()) {

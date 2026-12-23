@@ -76,6 +76,13 @@ fun BottomNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .height(58.dp)
+                        .then(
+                            when (tab) {
+                                PosTab.BILL_BOOK -> Modifier.spotlightTarget(PosSpotlightIds.NAV_BILL_BOOK)
+                                PosTab.CUSTOMERS -> Modifier.spotlightTarget(PosSpotlightIds.NAV_CUSTOMERS)
+                                else -> Modifier
+                            },
+                        )
                         .clickable { onSelectTab(tab) }
                         .testTag(tab.testTag),
                     horizontalAlignment = Alignment.CenterHorizontally,

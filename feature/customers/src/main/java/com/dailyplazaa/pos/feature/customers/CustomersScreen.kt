@@ -1,5 +1,7 @@
 package com.dailyplazaa.pos.feature.customers
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,12 +21,14 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,7 +63,13 @@ import com.dailyplazaa.pos.core.designsystem.components.PosFilterChip
 import com.dailyplazaa.pos.core.designsystem.components.PosFilterChipTone
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosSearchTextField
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
+import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
+import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetCloseButton
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.components.PosVerifiedBadge
@@ -82,6 +92,7 @@ fun CustomersScreen(
     onIntent: (CustomersIntent) -> Unit,
     onStartBillForCustomer: (Customer) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTutorials: (() -> Unit)? = null,
 ) {
     val ext = MaterialTheme.extendedColors
 
@@ -103,7 +114,9 @@ fun CustomersScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .spotlightTarget(PosSpotlightIds.CUSTOMERS_KPI_ROW),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     CustomerKpiTile(
@@ -136,7 +149,9 @@ fun CustomersScreen(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .spotlightTarget(PosSpotlightIds.CUSTOMERS_SEARCH_ADD_ROW),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -144,13 +159,16 @@ fun CustomersScreen(
                         value = state.searchQuery,
                         onValueChange = { onIntent(CustomersIntent.SetSearch(it)) },
                         label = stringResource(DesignR.string.customers_search_hint),
+                        compactHeight = 48.dp,
                         modifier = Modifier.weight(1f),
                     )
                     Button(
                         onClick = { onIntent(CustomersIntent.OpenEditor(null)) },
                         shape = RoundedCornerShape(DailyPlazaRadii.xl),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(52.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .spotlightTarget(PosSpotlightIds.CUSTOMERS_ADD_BTN),
                     ) {
                         Icon(
                             imageVector = PosIcons.UserPlus,
@@ -168,24 +186,50 @@ fun CustomersScreen(
                 }
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val chips = listOf(
-                        Triple(CustomerFilter.ALL, stringResource(DesignR.string.customers_filter_all, state.totalCustomers), PosFilterChipTone.NEUTRAL),
-                        Triple(CustomerFilter.DUE, stringResource(DesignR.string.customers_filter_due, state.dueCount), PosFilterChipTone.WARNING),
-                        Triple(CustomerFilter.OVERDUE, stringResource(DesignR.string.customers_filter_overdue, state.overdueCount), PosFilterChipTone.ERROR),
-                        Triple(CustomerFilter.CLEAR, stringResource(DesignR.string.customers_filter_clear, state.clearCount), PosFilterChipTone.SUCCESS),
-                    )
-                    chips.forEach { (filter, label, tone) ->
-                        PosFilterChip(
-                            label = label,
-                            active = state.filter == filter,
-                            tone = tone,
-                            onClick = { onIntent(CustomersIntent.SetFilter(filter)) },
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .spotlightTarget(PosSpotlightIds.CUSTOMERS_FILTER_ROW)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val chips = listOf(
+                            Triple(CustomerFilter.ALL, stringResource(DesignR.string.customers_filter_all, state.totalCustomers), PosFilterChipTone.NEUTRAL),
+                            Triple(CustomerFilter.DUE, stringResource(DesignR.string.customers_filter_due, state.dueCount), PosFilterChipTone.WARNING),
+                            Triple(CustomerFilter.OVERDUE, stringResource(DesignR.string.customers_filter_overdue, state.overdueCount), PosFilterChipTone.ERROR),
+                            Triple(CustomerFilter.CLEAR, stringResource(DesignR.string.customers_filter_clear, state.clearCount), PosFilterChipTone.SUCCESS),
                         )
+                        chips.forEach { (filter, label, tone) ->
+                            PosFilterChip(
+                                label = label,
+                                active = state.filter == filter,
+                                tone = tone,
+                                onClick = { onIntent(CustomersIntent.SetFilter(filter)) },
+                            )
+                        }
+                    }
+                    if (onOpenTutorials != null) {
+                        Surface(
+                            onClick = onOpenTutorials,
+                            shape = CircleShape,
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .testTag(PosTestTags.CUSTOMERS_TUTORIAL_BTN),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                    contentDescription = stringResource(DesignR.string.tutorial_menu_title),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -196,6 +240,7 @@ fun CustomersScreen(
             CustomersEmptyState(
                 query = state.searchQuery,
                 onAddCustomer = { onIntent(CustomersIntent.OpenEditor(null)) },
+                onOpenTutorials = onOpenTutorials,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -206,14 +251,20 @@ fun CustomersScreen(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(state.filteredItems, key = { it.customer.customerId }) { entry ->
+                itemsIndexed(state.filteredItems, key = { _, it -> it.customer.customerId }) { index, entry ->
                     CustomerListCard(
                         entry = entry,
+                        shopName = state.shopName,
                         onOpenDetail = { onIntent(CustomersIntent.OpenDetail(entry.customer.customerId)) },
                         onRemind = { onIntent(CustomersIntent.OpenReminder(entry.customer.customerId)) },
                         onSettle = { entry.primaryDueBill?.let { onIntent(CustomersIntent.OpenSettle(it)) } },
                         onNewBill = { onStartBillForCustomer(entry.customer) },
                         onEdit = { onIntent(CustomersIntent.OpenEditor(entry.customer)) },
+                        modifier = if (index == 0) {
+                            Modifier.spotlightTarget(PosSpotlightIds.CUSTOMERS_FIRST_CARD)
+                        } else {
+                            Modifier
+                        },
                     )
                 }
             }
@@ -339,13 +390,16 @@ private fun CustomerKpiTile(
 @Composable
 private fun CustomerListCard(
     entry: CustomerWithStats,
+    shopName: String,
     onOpenDetail: () -> Unit,
     onRemind: () -> Unit,
     onSettle: () -> Unit,
     onNewBill: () -> Unit,
     onEdit: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val ext = MaterialTheme.extendedColors
+    val context = LocalContext.current
     val cust = entry.customer
     val hasMobile = ValidationRules.isValidIndianMobile(cust.phone)
     val initials = remember(cust.name) {
@@ -361,7 +415,7 @@ private fun CustomerListCard(
         shape = RoundedCornerShape(DailyPlazaRadii.xxl),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, cardBorder),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
@@ -534,31 +588,81 @@ private fun CustomerListCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    onClick = onRemind,
-                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                    color = if (entry.totalUdhaar > 0) ext.successContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, if (entry.totalUdhaar > 0) ext.successBorder else MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
+                if (entry.totalUdhaar > 0) {
+                    Surface(
+                        onClick = onRemind,
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        color = ext.successContainer,
+                        border = BorderStroke(1.dp, ext.successBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
                     ) {
-                        Icon(
-                            imageVector = PosIcons.Bell,
-                            contentDescription = null,
-                            tint = if (entry.totalUdhaar > 0) ext.successDark else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = stringResource(DesignR.string.customers_action_remind),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = if (entry.totalUdhaar > 0) ext.successDark else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = PosIcons.Bell,
+                                contentDescription = null,
+                                tint = ext.successDark,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.customers_action_remind),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = ext.successDark,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                } else if (hasMobile) {
+                    Surface(
+                        onClick = {
+                            val offerMsg = context.getString(
+                                DesignR.string.customers_offer_message_wa,
+                                cust.name,
+                                shopName.ifBlank { "Daily Plazaa" },
+                            )
+                            val digits = cust.phone.filter { it.isDigit() }.takeLast(10)
+                            val waIntent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://wa.me/91$digits?text=${Uri.encode(offerMsg)}"),
+                            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                            val fallbackIntent = Intent(
+                                Intent.ACTION_SENDTO,
+                                Uri.parse("smsto:+91$digits"),
+                            ).apply {
+                                putExtra("sms_body", offerMsg)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(waIntent) }
+                                .onFailure { runCatching { context.startActivity(fallbackIntent) } }
+                        },
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                        color = ext.infoContainer,
+                        border = BorderStroke(1.dp, ext.info.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = PosIcons.MessageSquareText,
+                                contentDescription = null,
+                                tint = ext.info,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.customers_action_offer),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = ext.info,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
 
@@ -645,6 +749,7 @@ private fun CustomerListCard(
 private fun CustomersEmptyState(
     query: String,
     onAddCustomer: () -> Unit,
+    onOpenTutorials: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     PosEmptyState(
@@ -665,7 +770,8 @@ private fun CustomersEmptyState(
             shape = RoundedCornerShape(DailyPlazaRadii.xl),
             modifier = Modifier
                 .padding(top = 4.dp)
-                .defaultMinSize(minHeight = 44.dp),
+                .defaultMinSize(minHeight = 44.dp)
+                .spotlightTarget(PosSpotlightIds.CUSTOMERS_EMPTY_ADD_BTN),
         ) {
             Icon(
                 imageVector = PosIcons.UserPlus,
@@ -678,6 +784,37 @@ private fun CustomersEmptyState(
                 text = stringResource(DesignR.string.customer_add_sheet_title),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
             )
+        }
+        if (onOpenTutorials != null && query.isBlank()) {
+            val ext = MaterialTheme.extendedColors
+            Surface(
+                onClick = onOpenTutorials,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, ext.primaryBorder),
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .defaultMinSize(minHeight = 40.dp)
+                    .testTag(PosTestTags.CUSTOMERS_TUTORIAL_BTN),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = PosIcons.Lightbulb,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(DesignR.string.tutorial_customers_empty_cta),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
         }
     }
 }
@@ -701,6 +838,7 @@ private fun CustomerDetailSheet(
     val hasMobile = ValidationRules.isValidIndianMobile(cust.phone)
     val now = remember { System.currentTimeMillis() }
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -761,8 +899,23 @@ private fun CustomerDetailSheet(
                         )
                     }
                 }
-                PosSheetCloseButton(onClick = onDismiss)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    PosSheetCloseButton(onClick = onDismiss)
+                }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_cs_step2_title),
+                description = stringResource(DesignR.string.tutorial_cs_step2_desc),
+                tip = stringResource(DesignR.string.tutorial_cs_step2_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.CUSTOMER_DETAIL),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_cust_detail),
+                onDismiss = { showSheetHelp = false },
+            )
 
             if (!cust.isVerified) {
                 Surface(
@@ -822,7 +975,9 @@ private fun CustomerDetailSheet(
 
             // 3 KPI tiles
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_CUST_DETAIL_BODY),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CustomerKpiTile(
@@ -927,22 +1082,24 @@ private fun CustomerDetailSheet(
                 }
             }
 
-            // Ledger History
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(DesignR.string.customers_detail_ledger_title),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = entry.allBills.size.toString(),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            // Ledger History (show heading only when bills exist)
+            if (entry.allBills.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(DesignR.string.customers_detail_ledger_title),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = entry.allBills.size.toString(),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             if (entry.allBills.isEmpty()) {
@@ -1174,6 +1331,7 @@ private fun CustomerReminderSheet(
         }
     }
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -1198,15 +1356,32 @@ private fun CustomerReminderSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                PosSheetCloseButton(onClick = onDismiss)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    PosSheetCloseButton(onClick = onDismiss)
+                }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_cs_step3_title),
+                description = stringResource(DesignR.string.tutorial_cs_step3_desc),
+                tip = stringResource(DesignR.string.tutorial_cs_step3_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.CUSTOMER_REMINDER),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_reminder),
+                onDismiss = { showSheetHelp = false },
+            )
 
             if (entry.totalUdhaar > 0) {
                 Surface(
                     shape = RoundedCornerShape(DailyPlazaRadii.xxl),
                     color = if (entry.isCreditBlocked) MaterialTheme.colorScheme.errorContainer else ext.warningContainer,
                     border = BorderStroke(1.dp, if (entry.isCreditBlocked) ext.errorBorder else ext.warningBorder),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .spotlightTarget(PosSpotlightIds.SHEET_REMINDER_BODY),
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -1381,6 +1556,7 @@ private fun CustomerOtpVerifySheet(
     val maskedPhone = if (digits.length == 10) "${digits.take(2)}XXXXXX${digits.takeLast(2)}" else customer.phone
     var enteredOtp by remember(customer.customerId) { mutableStateOf("") }
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -1423,8 +1599,23 @@ private fun CustomerOtpVerifySheet(
                         )
                     }
                 }
-                PosSheetCloseButton(onClick = onDismiss, destructive = true)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    PosSheetCloseButton(onClick = onDismiss, destructive = true)
+                }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_cs_step4_title),
+                description = stringResource(DesignR.string.tutorial_cs_step4_desc),
+                tip = stringResource(DesignR.string.tutorial_cs_step4_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.CUSTOMER_OTP),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_otp),
+                onDismiss = { showSheetHelp = false },
+            )
 
             if (!hasMobile) {
                 Button(
@@ -1432,7 +1623,8 @@ private fun CustomerOtpVerifySheet(
                     shape = RoundedCornerShape(DailyPlazaRadii.xl),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 46.dp),
+                        .defaultMinSize(minHeight = 46.dp)
+                        .spotlightTarget(PosSpotlightIds.SHEET_OTP_BODY),
                 ) {
                     Text(stringResource(DesignR.string.customers_add_mobile_cta), fontWeight = FontWeight.ExtraBold)
                 }
@@ -1453,7 +1645,9 @@ private fun CustomerOtpVerifySheet(
 
                 // Step 1: Send OTP directly to WhatsApp / SMS app (never shown on POS screen)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .spotlightTarget(PosSpotlightIds.SHEET_OTP_BODY),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Surface(

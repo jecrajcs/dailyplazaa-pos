@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,6 +26,8 @@ import com.dailyplazaa.pos.core.designsystem.components.PosFilterChip
 import com.dailyplazaa.pos.core.designsystem.components.PosFilterChipTone
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
+import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import com.dailyplazaa.pos.core.designsystem.components.WhatsAppVectorIcon
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Replay
@@ -79,6 +81,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
+import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetCloseButton
 import com.dailyplazaa.pos.core.designsystem.components.PosQuantityStepper
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
@@ -100,6 +106,8 @@ fun BillBookScreen(
     state: BillBookUiState,
     onIntent: (BillBookIntent) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTutorials: (() -> Unit)? = null,
+    onOpenReceiptReturnTour: (() -> Unit)? = null,
 ) {
     val ext = MaterialTheme.extendedColors
     val nowEpoch = remember(state.allBills) { System.currentTimeMillis() }
@@ -120,8 +128,10 @@ fun BillBookScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .spotlightTarget(PosSpotlightIds.BILLBOOK_FILTER_ROW),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PosFilterChip(
                         label = stringResource(DesignR.string.filter_all, state.allCount),
@@ -159,6 +169,12 @@ fun BillBookScreen(
                             .weight(1f)
                             .testTag(PosTestTags.BILLBOOK_FILTER_UPI),
                     )
+                    if (onOpenReceiptReturnTour != null) {
+                        PosSheetHelpButton(
+                            expanded = false,
+                            onToggle = onOpenReceiptReturnTour,
+                        )
+                    }
                 }
                 HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
             }
@@ -196,26 +212,60 @@ fun BillBookScreen(
                 iconBorderColor = emptyBorder,
                 modifier = Modifier.weight(1f),
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    listOf(
-                        Triple(PosIcons.Banknote, ext.successDark, ext.successContainer),
-                        Triple(PosIcons.QrCode, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer),
-                        Triple(PosIcons.ReceiptIndianRupee, ext.warningDark, ext.warningContainer),
-                    ).forEach { (ic, tint, bg) ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(
+                            Triple(PosIcons.Banknote, ext.successDark, ext.successContainer),
+                            Triple(PosIcons.QrCode, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer),
+                            Triple(PosIcons.ReceiptIndianRupee, ext.warningDark, ext.warningContainer),
+                        ).forEach { (ic, tint, bg) ->
+                            Surface(
+                                shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                color = bg,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = ic,
+                                        contentDescription = null,
+                                        tint = tint,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (onOpenTutorials != null) {
                         Surface(
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = bg,
-                            modifier = Modifier.size(34.dp),
+                            onClick = onOpenTutorials,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, ext.primaryBorder),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 40.dp)
+                                .testTag(PosTestTags.BILLBOOK_TUTORIAL_BTN),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Icon(
-                                    imageVector = ic,
+                                    imageVector = PosIcons.Lightbulb,
                                     contentDescription = null,
-                                    tint = tint,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(DesignR.string.tutorial_billbook_empty_cta),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
@@ -231,7 +281,7 @@ fun BillBookScreen(
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(state.filteredBills, key = { it.billId }) { bill ->
+                itemsIndexed(state.filteredBills, key = { _, it -> it.billId }) { index, bill ->
                     BillCard(
                         bill = bill,
                         expanded = state.expandedBillId == bill.billId,
@@ -245,6 +295,11 @@ fun BillBookScreen(
                         onShare = { text -> onIntent(BillBookIntent.ShareBill(bill, text)) },
                         onReturn = { onIntent(BillBookIntent.OpenReturn(bill)) },
                         onVoid = { onIntent(BillBookIntent.OpenVoid(bill)) },
+                        modifier = if (index == 0) {
+                            Modifier.spotlightTarget(PosSpotlightIds.BILLBOOK_FIRST_CARD)
+                        } else {
+                            Modifier
+                        },
                     )
                 }
             }
@@ -291,6 +346,7 @@ private fun BillCard(
     onShare: (String) -> Unit,
     onReturn: () -> Unit,
     onVoid: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val ext = MaterialTheme.extendedColors
     val isCancelled = bill.status == BillStatus.CANCELLED
@@ -333,7 +389,7 @@ private fun BillCard(
             1.dp,
             if (isOverdue) ext.errorBorderStrong else MaterialTheme.colorScheme.outlineVariant,
         ),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .alpha(if (isCancelled) 0.6f else 1f),
     ) {
@@ -827,6 +883,7 @@ fun SettleDueDialog(
     val unlocks = validAmt && rawAmount >= minRequired
     val customerLabel = bill.customerName ?: stringResource(DesignR.string.walk_in_customer)
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -875,11 +932,29 @@ fun SettleDueDialog(
                         )
                     }
                 }
-                PosSheetCloseButton(onClick = onDismiss, destructive = true)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    PosSheetCloseButton(onClick = onDismiss, destructive = true)
+                }
             }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_bbs_step1_title),
+                description = stringResource(DesignR.string.tutorial_bbs_step1_desc),
+                tip = stringResource(DesignR.string.tutorial_bbs_step1_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.SETTLE_DUE),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_settle),
+                onDismiss = { showSheetHelp = false },
+            )
 
             // Payment Mode Row (Cash / UPI with Lucide icons)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.spotlightTarget(PosSpotlightIds.SHEET_SETTLE_MODE),
+            ) {
                 listOf(PaymentMode.CASH, PaymentMode.UPI).forEach { opt ->
                     val active = mode == opt
                     val activeColor = if (opt == PaymentMode.CASH) ext.success else MaterialTheme.colorScheme.primary
@@ -920,7 +995,10 @@ fun SettleDueDialog(
             }
 
             // Amount Received Header + ₹ Input + Quick % Chips
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.spotlightTarget(PosSpotlightIds.SHEET_SETTLE_AMOUNT),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1127,6 +1205,7 @@ private fun ReturnSheet(
     var refundMode by remember { mutableStateOf(if (bill.udhaarAmt > 0) RefundMode.UDHAAR_ADJUST else RefundMode.CASH) }
     val totalRefund = bill.items.sumOf { (qtyMap[it.billItemId] ?: 0) * it.rate }
 
+    var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -1134,11 +1213,43 @@ private fun ReturnSheet(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(DesignR.string.return_sheet_title), style = MaterialTheme.typography.titleLarge)
-            bill.items.forEach { line ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(DesignR.string.return_sheet_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+            }
+            PosSheetInlineHelpCard(
+                visible = showSheetHelp,
+                title = stringResource(DesignR.string.tutorial_bbs_step2_title),
+                description = stringResource(DesignR.string.tutorial_bbs_step2_desc),
+                tip = stringResource(DesignR.string.tutorial_bbs_step2_tip),
+                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.RETURN_ITEMS),
+                tourCtaLabel = stringResource(DesignR.string.sheet_cta_return),
+                onDismiss = { showSheetHelp = false },
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+            bill.items.forEachIndexed { idx, line ->
                 val cur = qtyMap[line.billItemId] ?: 0
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (idx == 0) {
+                                Modifier.spotlightTarget(PosSpotlightIds.SHEET_RETURN_ITEMS)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1159,8 +1270,17 @@ private fun ReturnSheet(
                     )
                 }
             }
-            Text(stringResource(DesignR.string.return_refund_mode), style = MaterialTheme.typography.labelMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            }
+            Text(
+                stringResource(DesignR.string.return_refund_mode),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.SHEET_RETURN_REFUND),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 listOf(
                     RefundMode.CASH to DesignR.string.pay_cash,
                     RefundMode.UPI to DesignR.string.pay_upi,
