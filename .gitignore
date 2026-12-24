@@ -15,3 +15,9 @@ app/google-services.json
 # Keep Room exported schema JSONs tracked for MigrationTestHelper (0 APK bytes)
 !core/database/schemas/
 !core/database/schemas/**/*.json
+
+app/release/
+
+app/release/
+
+app/release/

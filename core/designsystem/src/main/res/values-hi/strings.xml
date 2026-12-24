@@ -1193,4 +1193,34 @@
     <string name="sheet_badge_voice_info">AI मोड</string>
     <string name="sheet_tour_voice_info_title">ऑफलाइन स्मार्ट AI जानकारी</string>
     <string name="sheet_tour_voice_info_desc">यहाँ टैप करके देखें कि Quick Smart या Offline Smart AI चालू है, और ज़रूरत होने पर ऑफलाइन AI मॉडल चालू करें।</string>
+    <!-- Startup Splash & First-Launch Onboarding -->
+    <string name="startup_splash_tagline">तेज़ ऑफ़लाइन बिलिंग, उधार और रोज़ का हिसाब</string>
+    <string name="startup_skip">छोड़ें</string>
+    <string name="startup_next">आगे</string>
+    <string name="startup_start_cta">बिलिंग शुरू करें</string>
+    <string name="startup_slide1_title">सेकंड में बिल बनाएँ</string>
+    <string name="startup_slide1_desc">बारकोड स्कैन करें, बोलकर जोड़ें या टाइप करें — 100% ऑफ़लाइन चलता है।</string>
+    <string name="startup_slide2_title">ग्राहक और कैटलॉग संभालें</string>
+    <string name="startup_slide2_desc">हर ग्राहक का रिकॉर्ड, आइटम के भाव और पुराने बिल एक ही जगह साफ़ रखें।</string>
+    <string name="startup_slide3_title">रोज़ का हिसाब और मुनाफ़ा</string>
+    <string name="startup_slide3_desc">नकद, UPI और असली दुकान का मुनाफ़ा कभी भी एक नज़र में देखें।</string>
+    <string name="startup_lang_title">अपनी भाषा चुनें</string>
+    <string name="startup_lang_desc">सेटिंग्स से कभी भी भाषा बदलें।</string>
+    <string name="startup_lang_hindi_sub">डिफ़ॉल्ट भाषा (Default)</string>
+    <string name="startup_lang_english_sub">ऐप को इंग्लिश में उपयोग करें</string>
+    <!-- Startup Gate: Force Update & Monthly Expiry -->
+    <string name="gate_force_update_title">अपडेट ज़रूरी है</string>
+    <string name="gate_force_update_desc">आप वर्ज़न %1$d चला रहे हैं। आगे बढ़ने के लिए वर्ज़न %2$d या नया अपडेट ज़रूरी है। कृपया Play Store से अपडेट करें।</string>
+    <string name="gate_force_lock_desc">यह वर्ज़न (%1$d) फ़िलहाल लॉक किया गया है। कृपया Play Store से अपडेट करें या थोड़ी देर बाद कोशिश करें।</string>
+    <string name="gate_expired_title">यह वर्ज़न एक्सपायर हो गया है</string>
+    <string name="gate_expired_desc">यह वर्ज़न %1$s को एक्सपायर हो चुका है। सुरक्षित बिलिंग जारी रखने के लिए Play Store से अपडेट करें।</string>
+    <string name="gate_expired_yesterday_desc">यह वर्ज़न %1$s एक्सपायर हो चुका है। सुरक्षित बिलिंग जारी रखने के लिए Play Store से अपडेट करें।</string>
+    <string name="gate_expired_yesterday_word">कल</string>
+    <string name="gate_expiring_today_title">आज इस वर्ज़न का आखिरी दिन है</string>
+    <string name="gate_expiring_title">ऐप %1$d दिन में लॉक हो जाएगा</string>
+    <string name="gate_expiring_desc">यह वर्ज़न %1$s तक चलेगा। बिना रुकावट काम जारी रखने के लिए जल्द अपडेट करें।</string>
+    <string name="gate_update_now_cta">Play Store से अपडेट करें</string>
+    <string name="gate_continue_later_cta">अभी छोड़ें</string>
+    <string name="in_app_update_ready_msg">नया अपडेट तैयार है। इंस्टॉल करने के लिए रीस्टार्ट करें।</string>
+    <string name="in_app_update_restart_cta">रीस्टार्ट</string>
 </resources>

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.core.content.FileProvider
 import java.io.File
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -106,20 +107,226 @@ import com.dailyplazaa.pos.feature.shop.ShopIntent
 import com.dailyplazaa.pos.feature.shop.ShopProfileScreen
 import com.dailyplazaa.pos.feature.shop.ShopViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
+import javax.inject.Inject
+import com.google.android.play.core.appupdate.AppUpdateManager
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.InstallStateUpdatedListener
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.InstallStatus
+import com.google.android.play.core.install.model.UpdateAvailability
+import com.dailyplazaa.pos.core.domain.ports.RemoteConfigPort
+import androidx.lifecycle.lifecycleScope
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    companion object {
+        private var cachedStartupGateState: StartupGateState? = null
+    }
+
+    @Inject lateinit var remoteConfig: RemoteConfigPort
+    private var startupGateState by mutableStateOf<StartupGateState>(
+        cachedStartupGateState ?: StartupGateState.Checking,
+    )
+    private var isFlexibleUpdateDownloaded by mutableStateOf(false)
+    private val appUpdateManager: AppUpdateManager by lazy { AppUpdateManagerFactory.create(this) }
+    private val inAppUpdateLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (BuildConfig.DEBUG) {
+            Log.d("StartupGate", "inAppUpdateResult code=${result.resultCode}")
+        }
+    }
+    private val installStateListener = InstallStateUpdatedListener { state ->
+        if (state.installStatus() == InstallStatus.DOWNLOADED) {
+            isFlexibleUpdateDownloaded = true
+        }
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrapContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        runCatching { appUpdateManager.registerListener(installStateListener) }
+
+        if (cachedStartupGateState == null) lifecycleScope.launch {
+            val startMs = System.currentTimeMillis()
+            val fetchDeferred = async {
+                runCatching { remoteConfig.fetchAndActivate() }.getOrDefault(false)
+            }
+            val fetched = withTimeoutOrNull(AppExpiryPolicy.OFFLINE_TIMEOUT_MS) {
+                fetchDeferred.await()
+            }
+            if (BuildConfig.DEBUG) {
+                Log.d("StartupGate", "remoteConfigFetched=$fetched (timeoutMs=${AppExpiryPolicy.OFFLINE_TIMEOUT_MS})")
+            }
+            var evaluated = AppExpiryPolicy.evaluate(
+                context = this@MainActivity,
+                currentVersionCode = BuildConfig.VERSION_CODE,
+                minSupportedVersionCode = remoteConfig.minSupportedVersionCode(),
+                isForceLocked = remoteConfig.isAppForceLocked(),
+                remoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
+                warningWindowDays = remoteConfig.expiryWarningWindowDays(),
+            )
+            // Non-blocking Play In-App Update (IMMEDIATE when forced/expired, FLEXIBLE otherwise)
+            checkAndStartPlayInAppUpdate(evaluated)
+            val remainingMs = (1250L - (System.currentTimeMillis() - startMs)).coerceAtLeast(0L)
+            if (remainingMs > 0L) delay(remainingMs)
+            if (BuildConfig.DEBUG) {
+                Log.d("StartupGate", "result=$evaluated (elapsedMs=${System.currentTimeMillis() - startMs})")
+            }
+            cachedStartupGateState = evaluated
+            startupGateState = evaluated
+
+            // Keep the in-flight fetch alive past the 2s cap and immediately enforce blocking states.
+            if (fetched == null) {
+                val lateFetched = fetchDeferred.await()
+                val reEvaluated = AppExpiryPolicy.evaluate(
+                    context = this@MainActivity,
+                    currentVersionCode = BuildConfig.VERSION_CODE,
+                    minSupportedVersionCode = remoteConfig.minSupportedVersionCode(),
+                    isForceLocked = remoteConfig.isAppForceLocked(),
+                    remoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
+                warningWindowDays = remoteConfig.expiryWarningWindowDays(),
+                )
+                if (BuildConfig.DEBUG) {
+                    Log.d(
+                        "StartupGate",
+                        "lateFetchComplete updated=$lateFetched result=$reEvaluated (elapsedMs=${System.currentTimeMillis() - startMs})",
+                    )
+                }
+                val shouldApplyLate =
+                    reEvaluated is StartupGateState.ForceUpdate ||
+                        reEvaluated is StartupGateState.Expired ||
+                        (reEvaluated is StartupGateState.ExpiringSoon && startupGateState is StartupGateState.Allowed)
+                if (shouldApplyLate) {
+                    cachedStartupGateState = reEvaluated
+                    startupGateState = reEvaluated
+                    if (reEvaluated is StartupGateState.ForceUpdate || reEvaluated is StartupGateState.Expired) {
+                        checkAndStartPlayInAppUpdate(reEvaluated)
+                    }
+                }
+            }
+        }
+
         setContent {
             DailyPlazaTheme {
-                DailyPlazaPosApp()
+                val context = LocalContext.current
+                var onboardingDone by rememberSaveable {
+                    mutableStateOf(LocaleHelper.isOnboardingDone(context))
+                }
+                StartupGateHost(
+                    state = startupGateState,
+                    onContinueAnyway = {
+                        cachedStartupGateState = StartupGateState.Allowed
+                        startupGateState = StartupGateState.Allowed
+                    },
+                ) {
+                    when {
+                        !onboardingDone -> StartupOnboardingScreen(
+                            selectedLanguage = LocaleHelper.getSavedLanguage(context),
+                            onSelectLanguage = { lang ->
+                                if (lang != LocaleHelper.getSavedLanguage(context)) {
+                                    LocaleHelper.saveLanguage(context, lang)
+                                    (context as? Activity)?.recreate()
+                                } else {
+                                    LocaleHelper.saveLanguage(context, lang)
+                                }
+                            },
+                            onComplete = {
+                                LocaleHelper.markOnboardingDone(context)
+                                onboardingDone = true
+                            },
+                        )
+                        else -> DailyPlazaPosApp(
+                            updateReadyToRestart = isFlexibleUpdateDownloaded,
+                            onRestartForUpdate = {
+                                runCatching { appUpdateManager.completeUpdate() }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        runCatching {
+            appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
+                when {
+                    info.installStatus() == InstallStatus.DOWNLOADED -> {
+                        isFlexibleUpdateDownloaded = true
+                    }
+                    info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS -> {
+                        runCatching {
+                            appUpdateManager.startUpdateFlowForResult(
+                                info,
+                                inAppUpdateLauncher,
+                                AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { appUpdateManager.unregisterListener(installStateListener) }
+        super.onDestroy()
+    }
+
+    private fun checkAndStartPlayInAppUpdate(evaluated: StartupGateState) {
+        val isMandatory =
+            evaluated is StartupGateState.ForceUpdate || evaluated is StartupGateState.Expired
+        runCatching {
+            appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
+                if (info.installStatus() == InstallStatus.DOWNLOADED) {
+                    isFlexibleUpdateDownloaded = true
+                    return@addOnSuccessListener
+                }
+                if (info.updateAvailability() != UpdateAvailability.UPDATE_AVAILABLE) {
+                    return@addOnSuccessListener
+                }
+                val stalenessForce = info.clientVersionStalenessDays()?.let { it >= 30 } == true
+                if (isMandatory || stalenessForce) {
+                    if (stalenessForce && evaluated !is StartupGateState.ForceUpdate) {
+                        val forced = StartupGateState.ForceUpdate(
+                            minVersionCode = info.availableVersionCode().toLong(),
+                            currentVersionCode = BuildConfig.VERSION_CODE,
+                            isForceLocked = false,
+                        )
+                        cachedStartupGateState = forced
+                        startupGateState = forced
+                    }
+                    if (info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) {
+                        runCatching {
+                            appUpdateManager.startUpdateFlowForResult(
+                                info,
+                                inAppUpdateLauncher,
+                                AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build(),
+                            )
+                        }
+                    }
+                } else if (info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)) {
+                    runCatching {
+                        appUpdateManager.startUpdateFlowForResult(
+                            info,
+                            inAppUpdateLauncher,
+                            AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build(),
+                        )
+                    }
+                }
             }
         }
     }
@@ -127,10 +334,27 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DailyPlazaPosApp() {
+private fun DailyPlazaPosApp(
+    updateReadyToRestart: Boolean = false,
+    onRestartForUpdate: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val updateReadyMsg = stringResource(DesignR.string.in_app_update_ready_msg)
+    val updateRestartCta = stringResource(DesignR.string.in_app_update_restart_cta)
+    LaunchedEffect(updateReadyToRestart) {
+        if (updateReadyToRestart) {
+            val res = snackbarHostState.showSnackbar(
+                message = updateReadyMsg,
+                actionLabel = updateRestartCta,
+                duration = SnackbarDuration.Indefinite,
+            )
+            if (res == SnackbarResult.ActionPerformed) {
+                onRestartForUpdate()
+            }
+        }
+    }
     val activeSheetDepth = remember { mutableIntStateOf(0) }
     val spotlightRegistry = remember { SpotlightRegistry() }
     var helpGuidesEnabled by remember { mutableStateOf(PosTutorialPrefs.isHelpGuidesEnabled(context)) }

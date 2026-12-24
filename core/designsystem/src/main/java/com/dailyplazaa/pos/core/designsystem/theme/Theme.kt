@@ -110,19 +110,17 @@ fun DailyPlazaTheme(
         lang.equals("hi", ignoreCase = true)
     }
     val baseDensity = LocalDensity.current
-    // Adapt compact (<360dp) and large (400dp+) screens smoothly, and apply an optical
-    // +10% fontScale compensation for Devanagari (Hindi) so system NotoSansDevanagari
-    // matches Inter's visual height across all labels, bottom nav tabs, and payment buttons.
-    val adaptedDensity = remember(baseDensity, screenWidthDp, isDevanagari) {
+    // Adapt compact (<360dp) and large (400dp+) screens smoothly with identical fontScale
+    // across both English (Inter) and Hindi (Noto Sans Devanagari) for consistent sizing.
+    val adaptedDensity = remember(baseDensity, screenWidthDp) {
         val uiScale = when {
             screenWidthDp < 360 -> (screenWidthDp / 375f).coerceIn(0.92f, 0.98f)
             screenWidthDp > 375 -> (screenWidthDp / 375f).coerceIn(1.0f, 1.10f)
             else -> 1.0f
         }
-        val scriptFontBoost = if (isDevanagari) 1.04f else 1.0f
         Density(
             density = baseDensity.density * uiScale,
-            fontScale = (baseDensity.fontScale * scriptFontBoost).coerceAtMost(1.35f),
+            fontScale = baseDensity.fontScale.coerceAtMost(1.35f),
         )
     }
     val adaptiveTypography = remember(screenWidthDp, isDevanagari) {

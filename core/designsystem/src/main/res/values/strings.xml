@@ -1193,4 +1193,34 @@ Please settle at your earliest convenience. Thank you!</string>
     <string name="sheet_badge_voice_info">AI Mode</string>
     <string name="sheet_tour_voice_info_title">Offline Smart AI Status</string>
     <string name="sheet_tour_voice_info_desc">Tap this info button anytime to check whether Quick Smart or Offline Smart AI is active, or to enable the offline AI model.</string>
+    <!-- Startup Splash & First-Launch Onboarding -->
+    <string name="startup_splash_tagline">Fast offline billing, Udhaar &amp; daily hisaab</string>
+    <string name="startup_skip">Skip</string>
+    <string name="startup_next">Next</string>
+    <string name="startup_start_cta">Start Billing</string>
+    <string name="startup_slide1_title">Make Bills in Seconds</string>
+    <string name="startup_slide1_desc">Scan barcodes, speak items, or type directly — works 100% offline.</string>
+    <string name="startup_slide2_title">Manage Customers &amp; Catalog</string>
+    <string name="startup_slide2_desc">Keep customer profiles, item rates, and past bills organized in one place.</string>
+    <string name="startup_slide3_title">Daily Hisaab &amp; Profit</string>
+    <string name="startup_slide3_desc">Check Cash, UPI, and real store profit anytime at a glance.</string>
+    <string name="startup_lang_title">Choose Your Language</string>
+    <string name="startup_lang_desc">Switch language anytime in Settings.</string>
+    <string name="startup_lang_hindi_sub">Default app language</string>
+    <string name="startup_lang_english_sub">Switch app menus and receipts to English</string>
+    <!-- Startup Gate: Force Update & Monthly Expiry -->
+    <string name="gate_force_update_title">Update Required</string>
+    <string name="gate_force_update_desc">You are using version %1$d. Version %2$d or newer is required to continue. Please update from the Play Store.</string>
+    <string name="gate_force_lock_desc">This version (%1$d) has been temporarily locked. Please update from the Play Store or try again later.</string>
+    <string name="gate_expired_title">App Version Expired</string>
+    <string name="gate_expired_desc">This version expired on %1$s. Please update from the Play Store to continue billing safely.</string>
+    <string name="gate_expired_yesterday_desc">This version expired %1$s. Please update from the Play Store to continue billing safely.</string>
+    <string name="gate_expired_yesterday_word">yesterday</string>
+    <string name="gate_expiring_today_title">App expires today</string>
+    <string name="gate_expiring_title">App will lock in %1$d day(s)</string>
+    <string name="gate_expiring_desc">This version is valid until %1$s. Please update soon to avoid any interruption.</string>
+    <string name="gate_update_now_cta">Update from Play Store</string>
+    <string name="gate_continue_later_cta">Skip for now</string>
+    <string name="in_app_update_ready_msg">Update downloaded. Restart to finish installing.</string>
+    <string name="in_app_update_restart_cta">Restart</string>
 </resources>

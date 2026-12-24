@@ -195,77 +195,231 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.background)
             .testTag(PosTestTags.SETTINGS_SCREEN),
         contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Screen Header Row (outside Card 1, matching 04_settings_screen.png)
+        // Section 1 — Preferences (first & most important, header outside card)
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(DesignR.string.settings_permissions_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsSectionHeader(
+                    title = stringResource(DesignR.string.settings_preferences_title),
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    if (onOpenPermissionsVoiceTour != null) {
-                        PosSheetHelpButton(
-                            expanded = false,
-                            onToggle = onOpenPermissionsVoiceTour,
-                        )
-                    }
-                    Surface(
-                        onClick = {
-                            PosPermissionManager.resetAllTracking(context)
-                            PosPermissionManager.openAppSettings(context)
-                        },
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, ext.primaryBorder),
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
-                            Text(
-                                text = stringResource(DesignR.string.reset_all),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                        // App Language Switcher (English / हिंदी)
+                        val activeLang = remember(state.settings.languageCode) {
+                            LocaleHelper.getSavedLanguage(context)
                         }
+                        Column(
+                            modifier = Modifier.spotlightTarget(PosSpotlightIds.SETTINGS_LANGUAGE_ROW),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(stringResource(DesignR.string.settings_language_title), style = MaterialTheme.typography.labelLarge)
+                            Text(stringResource(DesignR.string.settings_language_desc), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    Triple(LocaleHelper.LANG_ENGLISH, DesignR.string.lang_english, PosTestTags.SETTINGS_LANG_EN),
+                                    Triple(LocaleHelper.LANG_HINDI, DesignR.string.lang_hindi, PosTestTags.SETTINGS_LANG_HI),
+                                ).forEach { (code, labelRes, tag) ->
+                                    val selected = activeLang == code
+                                    Surface(
+                                        onClick = { if (!selected) onSetLanguage(code) },
+                                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 44.dp)
+                                            .testTag(tag),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = stringResource(labelRes),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Column(
+                            modifier = Modifier.spotlightTarget(PosSpotlightIds.SETTINGS_UDHAAR_RULES),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(DesignR.string.settings_unblock_limit),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (onOpenOverdueTour != null) {
+                                    PosSheetHelpButton(
+                                        expanded = false,
+                                        onToggle = onOpenOverdueTour,
+                                    )
+                                }
+                            }
+                            Text(stringResource(DesignR.string.settings_unblock_desc), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(20, 30, 50, 75, 100).forEach { pct ->
+                                    val active = state.settings.minUnblockPct == pct
+                                    Surface(
+                                        onClick = { onSetUnblockPct(pct) },
+                                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 44.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("$pct%", style = MaterialTheme.typography.labelMedium, color = if (active) Color.White else MaterialTheme.colorScheme.onSurface)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ToggleRow(
+                            title = stringResource(DesignR.string.settings_sms_link),
+                            subtitle = stringResource(DesignR.string.settings_sms_link_desc),
+                            checked = state.settings.includeSmsLink,
+                            onCheckedChange = onSetIncludeSmsLink,
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ToggleRow(
+                            title = stringResource(DesignR.string.settings_crash_diag),
+                            subtitle = stringResource(DesignR.string.settings_crash_diag_desc),
+                            checked = state.settings.crashDiagnosticsEnabled,
+                            onCheckedChange = onSetCrashDiagnostics,
+                        )
                     }
                 }
             }
         }
 
-        // Card 1 — 4 Real Runtime Permissions + Internet info row with distinct semantic tints
+        // Section 2 — Permissions (outside header + runtime permissions card)
         item {
-            Surface(
-                shape = RoundedCornerShape(DailyPlazaRadii.xxl),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .spotlightTarget(PosSpotlightIds.SETTINGS_PERMISSIONS_CARD),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    PosPermission.entries.forEachIndexed { idx, perm ->
-                        val granted = PosPermissionManager.isGranted(context, perm)
-                        val (iconBg, iconTint) = when (perm) {
-                            PosPermission.CAMERA -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-                            PosPermission.MICROPHONE -> ext.secondaryContainer to MaterialTheme.colorScheme.secondary
-                            PosPermission.LOCATION -> ext.warningContainer to ext.warning
-                            PosPermission.NOTIFICATIONS -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsSectionHeader(
+                    title = stringResource(DesignR.string.settings_permissions_title),
+                    trailing = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (onOpenPermissionsVoiceTour != null) {
+                                PosSheetHelpButton(
+                                    expanded = false,
+                                    onToggle = onOpenPermissionsVoiceTour,
+                                )
+                            }
+                            Surface(
+                                onClick = {
+                                    PosPermissionManager.resetAllTracking(context)
+                                    PosPermissionManager.openAppSettings(context)
+                                },
+                                shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(1.dp, ext.primaryBorder),
+                                modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                    Text(
+                                        text = stringResource(DesignR.string.reset_all),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
                         }
-                        if (idx > 0) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    },
+                )
+                Surface(
+                    shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .spotlightTarget(PosSpotlightIds.SETTINGS_PERMISSIONS_CARD),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        PosPermission.entries.forEachIndexed { idx, perm ->
+                            val granted = PosPermissionManager.isGranted(context, perm)
+                            val (iconBg, iconTint) = when (perm) {
+                                PosPermission.CAMERA -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+                                PosPermission.MICROPHONE -> ext.secondaryContainer to MaterialTheme.colorScheme.secondary
+                                PosPermission.LOCATION -> ext.warningContainer to ext.warning
+                                PosPermission.NOTIFICATIONS -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
+                            }
+                            if (idx > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(DailyPlazaRadii.xl))
+                                        .background(iconBg),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = perm.icon,
+                                        contentDescription = null,
+                                        tint = iconTint,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = stringResource(perm.titleRes),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(perm.reasonRes),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = granted,
+                                    onCheckedChange = {
+                                        if (!granted) onRequestPermission(perm) else PosPermissionManager.openAppSettings(context)
+                                    },
+                                )
+                            }
                         }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -277,190 +431,107 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(RoundedCornerShape(DailyPlazaRadii.xl))
-                                    .background(iconBg),
+                                    .background(ext.successContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = perm.icon,
-                                    contentDescription = null,
-                                    tint = iconTint,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                Icon(Icons.Outlined.Wifi, contentDescription = null, tint = ext.success, modifier = Modifier.size(20.dp))
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = stringResource(perm.titleRes),
+                                    stringResource(DesignR.string.perm_internet_title),
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = stringResource(perm.reasonRes),
+                                    stringResource(DesignR.string.perm_internet_reason),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Switch(
-                                checked = granted,
-                                onCheckedChange = {
-                                    if (!granted) onRequestPermission(perm) else PosPermissionManager.openAppSettings(context)
-                                },
-                            )
+                            Switch(checked = true, onCheckedChange = null, enabled = false)
                         }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(DailyPlazaRadii.xl))
-                                .background(ext.successContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.Wifi, contentDescription = null, tint = ext.success, modifier = Modifier.size(20.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                stringResource(DesignR.string.perm_internet_title),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                stringResource(DesignR.string.perm_internet_reason),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(checked = true, onCheckedChange = null, enabled = false)
                     }
                 }
             }
         }
 
-        // Card 2 — Preferences
-        item {
-            Surface(
-                shape = RoundedCornerShape(DailyPlazaRadii.xxl),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(DesignR.string.settings_preferences_title), style = MaterialTheme.typography.titleMedium)
-
-                    // App Language Switcher (English / हिंदी)
-                    val activeLang = remember(state.settings.languageCode) {
-                        LocaleHelper.getSavedLanguage(context)
-                    }
-                    Column(
-                        modifier = Modifier.spotlightTarget(PosSpotlightIds.SETTINGS_LANGUAGE_ROW),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+        // Section 3 — Help & Tutorials (outside header + toggle/link card)
+        if (onSetHelpGuidesEnabled != null || onOpenTutorials != null) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsSectionHeader(
+                        title = stringResource(DesignR.string.settings_help_section_title),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(stringResource(DesignR.string.settings_language_title), style = MaterialTheme.typography.labelLarge)
-                        Text(stringResource(DesignR.string.settings_language_desc), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                Triple(LocaleHelper.LANG_ENGLISH, DesignR.string.lang_english, PosTestTags.SETTINGS_LANG_EN),
-                                Triple(LocaleHelper.LANG_HINDI, DesignR.string.lang_hindi, PosTestTags.SETTINGS_LANG_HI),
-                            ).forEach { (code, labelRes, tag) ->
-                                val selected = activeLang == code
-                                Surface(
-                                    onClick = { if (!selected) onSetLanguage(code) },
-                                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 44.dp)
-                                        .testTag(tag),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = stringResource(labelRes),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (onSetHelpGuidesEnabled != null) {
+                                Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                    ToggleRow(
+                                        title = stringResource(DesignR.string.settings_help_toggle_title),
+                                        subtitle = stringResource(DesignR.string.settings_help_toggle_desc),
+                                        checked = helpGuidesEnabled,
+                                        onCheckedChange = onSetHelpGuidesEnabled,
+                                    )
                                 }
                             }
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Column(
-                        modifier = Modifier.spotlightTarget(PosSpotlightIds.SETTINGS_UDHAAR_RULES),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(DesignR.string.settings_unblock_limit),
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (onOpenOverdueTour != null) {
-                                PosSheetHelpButton(
-                                    expanded = false,
-                                    onToggle = onOpenOverdueTour,
+                            if (onSetHelpGuidesEnabled != null && onOpenTutorials != null) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                            if (onOpenTutorials != null) {
+                                LegalRow(
+                                    icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                                    title = stringResource(DesignR.string.settings_tutorials_label),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    onClick = onOpenTutorials,
                                 )
                             }
                         }
-                        Text(stringResource(DesignR.string.settings_unblock_desc), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(20, 30, 50, 75, 100).forEach { pct ->
-                                val active = state.settings.minUnblockPct == pct
-                                Surface(
-                                    onClick = { onSetUnblockPct(pct) },
-                                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 44.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("$pct%", style = MaterialTheme.typography.labelMedium, color = if (active) Color.White else MaterialTheme.colorScheme.onSurface)
-                                    }
-                                }
-                            }
-                        }
                     }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ToggleRow(
-                        title = stringResource(DesignR.string.settings_sms_link),
-                        subtitle = stringResource(DesignR.string.settings_sms_link_desc),
-                        checked = state.settings.includeSmsLink,
-                        onCheckedChange = onSetIncludeSmsLink,
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ToggleRow(
-                        title = stringResource(DesignR.string.settings_crash_diag),
-                        subtitle = stringResource(DesignR.string.settings_crash_diag_desc),
-                        checked = state.settings.crashDiagnosticsEnabled,
-                        onCheckedChange = onSetCrashDiagnostics,
-                    )
                 }
             }
         }
 
-        // Card 3 — Debug-Only Live Data Summary Card (hidden in Release Play Store builds)
+        // Section 4 — Legal, Privacy & Support (outside header + links card)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsSectionHeader(
+                    title = stringResource(DesignR.string.settings_legal_title),
+                    trailing = {
+                        Text("v1.0.0", style = MaterialTheme.typography.labelMedium, color = ext.onSurfaceMuted)
+                    },
+                )
+                Surface(
+                    shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .spotlightTarget(PosSpotlightIds.SETTINGS_LEGAL_CARD),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        LegalRow(Icons.Outlined.Shield, stringResource(DesignR.string.settings_privacy_policy)) { showPrivacyDialog = true }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        LegalRow(Icons.Outlined.Description, stringResource(DesignR.string.settings_terms_of_use)) { showTermsDialog = true }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        LegalRow(Icons.Outlined.Email, stringResource(DesignR.string.settings_support_label), onClick = onOpenSupport)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        LegalRow(
+                            icon = Icons.Outlined.DeleteOutline,
+                            title = stringResource(DesignR.string.settings_wipe_all),
+                            tint = ext.errorDark,
+                            modifier = Modifier.testTag(PosTestTags.SETTINGS_WIPE_BTN),
+                        ) { showWipeConfirm = true }
+                    }
+                }
+            }
+        }
+
+        // Section 5 — Debug-Only Live Data Summary Card (hidden in Release Play Store builds)
         if (BuildConfig.DEBUG) {
             item {
                 Surface(
@@ -513,96 +584,6 @@ fun SettingsScreen(
                             }
                         }
                     }
-                }
-            }
-        }
-
-        // Card 3B — Help & Tutorials (Toggle + Direct Menu Link)
-        if (onSetHelpGuidesEnabled != null || onOpenTutorials != null) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(DailyPlazaRadii.xxl),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(DesignR.string.settings_help_section_title),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
-                        if (onSetHelpGuidesEnabled != null) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                ToggleRow(
-                                    title = stringResource(DesignR.string.settings_help_toggle_title),
-                                    subtitle = stringResource(DesignR.string.settings_help_toggle_desc),
-                                    checked = helpGuidesEnabled,
-                                    onCheckedChange = onSetHelpGuidesEnabled,
-                                )
-                            }
-                        }
-                        if (onOpenTutorials != null) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            LegalRow(
-                                icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                                title = stringResource(DesignR.string.settings_tutorials_label),
-                                tint = MaterialTheme.colorScheme.primary,
-                                onClick = onOpenTutorials,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Card 4 — Legal, Privacy & Support
-        item {
-            Surface(
-                shape = RoundedCornerShape(DailyPlazaRadii.xxl),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .spotlightTarget(PosSpotlightIds.SETTINGS_LEGAL_CARD),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(stringResource(DesignR.string.settings_legal_title), style = MaterialTheme.typography.titleMedium)
-                        Text("v1.0.0", style = MaterialTheme.typography.labelMedium, color = ext.onSurfaceMuted)
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    LegalRow(Icons.Outlined.Shield, stringResource(DesignR.string.settings_privacy_policy)) { showPrivacyDialog = true }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    LegalRow(Icons.Outlined.Description, stringResource(DesignR.string.settings_terms_of_use)) { showTermsDialog = true }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    LegalRow(Icons.Outlined.Email, stringResource(DesignR.string.settings_support_label), onClick = onOpenSupport)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    LegalRow(
-                        icon = Icons.Outlined.DeleteOutline,
-                        title = stringResource(DesignR.string.settings_wipe_all),
-                        tint = ext.errorDark,
-                        modifier = Modifier.testTag(PosTestTags.SETTINGS_WIPE_BTN),
-                    ) { showWipeConfirm = true }
                 }
             }
         }
@@ -742,5 +723,29 @@ private fun LegalRow(
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
         Text(title, style = MaterialTheme.typography.labelLarge, color = tint)
+    }
+}
+
+@Composable
+private fun SettingsSectionHeader(
+    title: String,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            trailing()
+        }
     }
 }

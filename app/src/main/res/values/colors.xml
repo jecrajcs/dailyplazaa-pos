@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="dailyplazaa_brand">#B7155B</color>
+    <color name="dailyplazaa_primary">#4F46E5</color>
 </resources>
