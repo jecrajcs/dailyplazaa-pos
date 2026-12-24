@@ -26,12 +26,12 @@ val hasReleaseSigning = keystoreProperties.getProperty("storeFile")?.isNotBlank(
 
 android {
     namespace = "com.dailyplazaa.pos"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.dailyplazaa.pos"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 4
         versionName = "1.0.0"
 

@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.dailyplazaa.pos.feature.billbook"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 26
