@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "e3bc858d57fdf3061487863562731784",
+    "identityHash": "f444aa406f7ac70dfe5ac1e96b005f7f",
     "entities": [
       {
         "tableName": "shops",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`shop_id` TEXT NOT NULL, `name_hi` TEXT NOT NULL, `name_en` TEXT NOT NULL, `colony` TEXT NOT NULL, `city_state` TEXT NOT NULL, `pincode` TEXT NOT NULL, `phone` TEXT NOT NULL, `photo_path` TEXT, `is_registered` INTEGER NOT NULL, `pending_edit_approval` INTEGER NOT NULL, PRIMARY KEY(`shop_id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`shop_id` TEXT NOT NULL, `name_hi` TEXT NOT NULL, `name_en` TEXT NOT NULL, `phone` TEXT NOT NULL, `photo_path` TEXT, `is_registered` INTEGER NOT NULL, `pending_edit_approval` INTEGER NOT NULL, `latitude` REAL, `longitude` REAL, `address_line1` TEXT NOT NULL DEFAULT '', `address_line2` TEXT NOT NULL DEFAULT '', `address_landmark` TEXT NOT NULL DEFAULT '', `address_city` TEXT NOT NULL DEFAULT '', `address_state` TEXT NOT NULL DEFAULT '', `address_pincode` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`shop_id`))",
         "fields": [
           {
             "fieldPath": "shopId",
@@ -23,24 +23,6 @@
           {
             "fieldPath": "nameEn",
             "columnName": "name_en",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "colony",
-            "columnName": "colony",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "cityState",
-            "columnName": "city_state",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "pincode",
-            "columnName": "pincode",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -66,6 +48,58 @@
             "columnName": "pending_edit_approval",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "address.line1",
+            "columnName": "address_line1",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "address.line2",
+            "columnName": "address_line2",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "address.landmark",
+            "columnName": "address_landmark",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "address.city",
+            "columnName": "address_city",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "address.state",
+            "columnName": "address_state",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "address.pincode",
+            "columnName": "address_pincode",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
           }
         ],
         "primaryKey": {
@@ -77,7 +111,7 @@
       },
       {
         "tableName": "catalog_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`item_id` TEXT NOT NULL, `shop_id` TEXT NOT NULL, `name` TEXT NOT NULL, `variant` TEXT, `barcode` TEXT, `mrp` INTEGER, `rate` INTEGER NOT NULL, `buy_rate` INTEGER, `icon_key` TEXT NOT NULL, PRIMARY KEY(`item_id`), FOREIGN KEY(`shop_id`) REFERENCES `shops`(`shop_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`item_id` TEXT NOT NULL, `shop_id` TEXT NOT NULL, `name` TEXT NOT NULL, `variant` TEXT, `barcode` TEXT, `mrp` INTEGER, `rate` INTEGER NOT NULL, `buy_rate` INTEGER, `brand` TEXT, `category` TEXT, `icon_key` TEXT NOT NULL, PRIMARY KEY(`item_id`), FOREIGN KEY(`shop_id`) REFERENCES `shops`(`shop_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "itemId",
@@ -122,6 +156,16 @@
             "fieldPath": "buyRate",
             "columnName": "buy_rate",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "brand",
+            "columnName": "brand",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "iconKey",
@@ -172,7 +216,7 @@
       },
       {
         "tableName": "customers",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`customer_id` TEXT NOT NULL, `shop_id` TEXT NOT NULL, `name` TEXT NOT NULL, `phone` TEXT NOT NULL, `role` TEXT NOT NULL, `age_group` TEXT NOT NULL, `created_at` INTEGER NOT NULL, PRIMARY KEY(`customer_id`), FOREIGN KEY(`shop_id`) REFERENCES `shops`(`shop_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`customer_id` TEXT NOT NULL, `shop_id` TEXT NOT NULL, `name` TEXT NOT NULL, `phone` TEXT NOT NULL, `role` TEXT NOT NULL, `age_group` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `last_visit_at` INTEGER, `is_verified` INTEGER NOT NULL DEFAULT 0, `verified_at` INTEGER, `address_line1` TEXT NOT NULL DEFAULT '', `address_line2` TEXT NOT NULL DEFAULT '', `address_landmark` TEXT NOT NULL DEFAULT '', `address_city` TEXT NOT NULL DEFAULT '', `address_state` TEXT NOT NULL DEFAULT '', `address_pincode` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`customer_id`), FOREIGN KEY(`shop_id`) REFERENCES `shops`(`shop_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "customerId",
@@ -215,6 +259,65 @@
             "columnName": "created_at",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "lastVisitAt",
+            "columnName": "last_visit_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isVerified",
+            "columnName": "is_verified",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "verifiedAt",
+            "columnName": "verified_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "address.line1",
+            "columnName": "address_line1",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "address.line2",
+            "columnName": "address_line2",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "address.landmark",
+            "columnName": "address_landmark",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "address.city",
+            "columnName": "address_city",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "address.state",
+            "columnName": "address_state",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "address.pincode",
+            "columnName": "address_pincode",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
           }
         ],
         "primaryKey": {
@@ -761,7 +864,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e3bc858d57fdf3061487863562731784')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f444aa406f7ac70dfe5ac1e96b005f7f')"
     ]
   }
 }

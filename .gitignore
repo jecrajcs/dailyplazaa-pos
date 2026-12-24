@@ -3,9 +3,7 @@
 /local.properties
 /.idea/
 .DS_Store
-/build/
-*/build/
-*/*/build/
+**/build/
 captures/
 .externalNativeBuild/
 .cxx/
@@ -13,3 +11,7 @@ captures/
 *.keystore
 keystore.properties
 app/google-services.json
+
+# Keep Room exported schema JSONs tracked for MigrationTestHelper (0 APK bytes)
+!core/database/schemas/
+!core/database/schemas/**/*.json

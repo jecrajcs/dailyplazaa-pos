@@ -2,6 +2,7 @@ package com.dailyplazaa.pos.core.database.di
 
 import android.content.Context
 import androidx.room.Room
+import com.dailyplazaa.pos.core.database.BuildConfig
 import com.dailyplazaa.pos.core.database.DailyPlazaPosDatabase
 import com.dailyplazaa.pos.core.database.RoomPosRepositoryAdapter
 import com.dailyplazaa.pos.core.domain.ports.PosRepositoryPort
@@ -24,12 +25,11 @@ object DatabaseModule {
             DailyPlazaPosDatabase::class.java,
             DailyPlazaPosDatabase.DB_NAME,
         )
-            .addMigrations(
-                DailyPlazaPosDatabase.MIGRATION_1_2,
-                DailyPlazaPosDatabase.MIGRATION_2_3,
-                DailyPlazaPosDatabase.MIGRATION_3_4,
-                DailyPlazaPosDatabase.MIGRATION_4_5,
-            )
+            .apply {
+                if (BuildConfig.DEBUG) {
+                    fallbackToDestructiveMigration(dropAllTables = true)
+                }
+            }
             .build()
 }
 
