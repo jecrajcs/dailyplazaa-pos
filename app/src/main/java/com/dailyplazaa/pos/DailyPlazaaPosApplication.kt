@@ -31,7 +31,6 @@ class DailyPlazaaPosApplication : Application() {
 
         appScope.launch {
             repository.seedDemoDataIfEmpty()
-            remoteConfig.fetchAndActivate()
         }
     }
 }

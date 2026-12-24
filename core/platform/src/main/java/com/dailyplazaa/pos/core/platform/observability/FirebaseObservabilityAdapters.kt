@@ -12,7 +12,9 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.perf.FirebasePerformance
+import android.util.Log
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
+import com.google.firebase.remoteconfig.remoteConfigSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
@@ -164,6 +166,13 @@ class FirebaseRemoteConfigAdapter @Inject constructor(
         if (isFirebaseInitialized(context)) {
             runCatching {
                 FirebaseRemoteConfig.getInstance().apply {
+                    setConfigSettingsAsync(
+                        remoteConfigSettings {
+                            // Debug always fetches fresh automatically (no 12h cache).
+                            // Production keeps Firebase's 12h cache to stay inside the 100K/day free tier.
+                            minimumFetchIntervalInSeconds = if (BuildConfig.DEBUG) 0L else 43_200L
+                        },
+                    )
                     setDefaultsAsync(R.xml.remote_config_defaults)
                 }
             }.getOrNull()
@@ -181,14 +190,48 @@ class FirebaseRemoteConfigAdapter @Inject constructor(
     override fun minSupportedVersionCode(): Long =
         runCatching { remoteConfig?.getLong("min_supported_version_code") }.getOrNull() ?: 1L
 
+    override fun isAppForceLocked(): Boolean =
+        runCatching { remoteConfig?.getBoolean("app_force_locked") }.getOrNull() ?: false
+
+    override fun expiryAnchorEpochDay(): Long =
+        runCatching { remoteConfig?.getLong("app_expiry_anchor_epoch_day") }.getOrNull() ?: 0L
+
+    override fun expiryWarningWindowDays(): Long =
+        runCatching { remoteConfig?.getLong("expiry_warning_window_days") }
+            .getOrNull()
+            ?.takeIf { it >= 0L }
+            ?: 5L
+
     override suspend fun fetchAndActivate(): Boolean {
-        val instance = remoteConfig ?: return false
+        val instance = remoteConfig ?: run {
+            if (BuildConfig.DEBUG) {
+                Log.w("StartupGate", "FirebaseRemoteConfig unavailable (Firebase not initialized)")
+            }
+            return false
+        }
         return suspendCancellableCoroutine { cont ->
             runCatching {
                 instance.fetchAndActivate()
-                    .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
-                    .addOnFailureListener { if (cont.isActive) cont.resume(false) }
-            }.onFailure {
+                    .addOnSuccessListener { updated ->
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "StartupGate",
+                                "fetchAndActivate ok updated=$updated minVer=${minSupportedVersionCode()} " +
+                                    "forceLocked=${isAppForceLocked()} anchor=${expiryAnchorEpochDay()} warnDays=${expiryWarningWindowDays()}",
+                            )
+                        }
+                        if (cont.isActive) cont.resume(updated)
+                    }
+                    .addOnFailureListener { err ->
+                        if (BuildConfig.DEBUG) {
+                            Log.w("StartupGate", "fetchAndActivate failed: ${err.javaClass.simpleName}: ${err.message}")
+                        }
+                        if (cont.isActive) cont.resume(false)
+                    }
+            }.onFailure { err ->
+                if (BuildConfig.DEBUG) {
+                    Log.w("StartupGate", "fetchAndActivate threw: ${err.javaClass.simpleName}: ${err.message}")
+                }
                 if (cont.isActive) cont.resume(false)
             }
         }

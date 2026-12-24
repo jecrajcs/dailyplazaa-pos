@@ -95,6 +95,9 @@ interface RemoteConfigPort {
     fun isReturnsV11Enabled(): Boolean
     fun isVoiceAiEnabled(): Boolean
     fun minSupportedVersionCode(): Long
+    fun isAppForceLocked(): Boolean = false
+    fun expiryAnchorEpochDay(): Long = 0L
+    fun expiryWarningWindowDays(): Long = 5L
     suspend fun fetchAndActivate(): Boolean
 }
 

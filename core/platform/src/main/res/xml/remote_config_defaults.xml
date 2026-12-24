@@ -12,4 +12,16 @@
         <key>min_supported_version_code</key>
         <value>1</value>
     </entry>
+    <entry>
+        <key>app_force_locked</key>
+        <value>false</value>
+    </entry>
+    <entry>
+        <key>app_expiry_anchor_epoch_day</key>
+        <value>0</value>
+    </entry>
+    <entry>
+        <key>expiry_warning_window_days</key>
+        <value>5</value>
+    </entry>
 </defaultsMap>
