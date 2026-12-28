@@ -62,14 +62,15 @@ private fun PosSnackbarCard(data: SnackbarData) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = data.visuals.message,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 12.5.sp,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium,
                 ),
                 color = Color.White,
@@ -78,11 +79,11 @@ private fun PosSnackbarCard(data: SnackbarData) {
             data.visuals.actionLabel?.let { label ->
                 TextButton(
                     onClick = { data.performAction() },
-                    modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                         color = ext.primaryActionLight,
                     )
                 }

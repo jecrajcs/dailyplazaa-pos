@@ -99,6 +99,12 @@ class ShopViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ShopUiState())
     val uiState: StateFlow<ShopUiState> = _uiState.asStateFlow()
 
+    private var isReadOnly: Boolean = false
+
+    fun setReadOnly(readOnly: Boolean) {
+        isReadOnly = readOnly
+    }
+
     private val _effects = MutableSharedFlow<ShopEffect>(extraBufferCapacity = 4)
     val effects: SharedFlow<ShopEffect> = _effects.asSharedFlow()
 
@@ -200,6 +206,16 @@ class ShopViewModel @Inject constructor(
     }
 
     fun onIntent(intent: ShopIntent) {
+        if (isReadOnly && (
+                (intent is ShopIntent.SetEditingProfile && intent.editing) ||
+                intent is ShopIntent.SaveShopProfile ||
+                intent is ShopIntent.SavePhotoUri ||
+                intent is ShopIntent.UpsertCatalogItem ||
+                intent is ShopIntent.SavePurchaseRates
+            )
+        ) {
+            return
+        }
         when (intent) {
             is ShopIntent.SetEditingProfile -> _uiState.update { it.copy(editingProfile = intent.editing) }
             is ShopIntent.SaveShopProfile -> {

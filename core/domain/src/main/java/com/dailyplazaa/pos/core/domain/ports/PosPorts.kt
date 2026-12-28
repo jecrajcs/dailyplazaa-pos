@@ -60,7 +60,9 @@ interface PosRepositoryPort {
     suspend fun logReminder(billId: String, customerId: String?, channel: ReminderChannel, nowEpoch: Long)
 
     fun observeSettings(): Flow<AppSettingsState>
+    suspend fun getSetting(key: String): String? = null
     suspend fun setSetting(key: String, value: String)
+    suspend fun deleteSetting(key: String) {}
 
     suspend fun wipeAllData()
     suspend fun seedDemoDataIfEmpty()
@@ -99,6 +101,7 @@ interface RemoteConfigPort {
     fun expiryAnchorEpochDay(): Long = 0L
     fun expiryWarningWindowDays(): Long = 5L
     suspend fun fetchAndActivate(): Boolean
+    fun lastFetchSucceeded(): Boolean = true
 }
 
 interface AppIntegrityPort {

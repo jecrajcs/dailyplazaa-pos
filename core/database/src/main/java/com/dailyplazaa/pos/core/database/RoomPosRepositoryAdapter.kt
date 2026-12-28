@@ -306,8 +306,15 @@ class RoomPosRepositoryAdapter @Inject constructor(
             )
         }
 
+    override suspend fun getSetting(key: String): String? =
+        settingsDao.getValue(key)
+
     override suspend fun setSetting(key: String, value: String) {
         settingsDao.upsert(AppSettingEntity(key, value))
+    }
+
+    override suspend fun deleteSetting(key: String) {
+        settingsDao.deleteByKey(key)
     }
 
     override suspend fun wipeAllData() = db.withTransaction {

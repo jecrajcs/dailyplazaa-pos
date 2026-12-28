@@ -2,6 +2,8 @@ package com.dailyplazaa.pos
 
 import android.app.Activity
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -39,7 +41,11 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
+import com.dailyplazaa.pos.core.designsystem.components.SpotlightStep
+import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +76,7 @@ import com.dailyplazaa.pos.core.designsystem.components.LocalSpotlightRegistry
 import com.dailyplazaa.pos.core.designsystem.components.PosSnackbarHost
 import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightOverlay
 import com.dailyplazaa.pos.core.designsystem.components.PosTab
+import com.dailyplazaa.pos.core.designsystem.components.PosTabContentHost
 import com.dailyplazaa.pos.core.designsystem.components.PosTutorialMenuSheet
 import com.dailyplazaa.pos.core.designsystem.components.PosTutorialPrefs
 import com.dailyplazaa.pos.core.designsystem.components.PosTutorialTourId
@@ -85,17 +93,20 @@ import com.dailyplazaa.pos.core.platform.permissions.PosPermissionManager
 import com.dailyplazaa.pos.feature.billbook.BillBookEffect
 import com.dailyplazaa.pos.feature.billbook.BillBookIntent
 import com.dailyplazaa.pos.feature.billbook.BillBookScreen
+import com.dailyplazaa.pos.feature.billbook.BillBookTopFilterHeader
 import com.dailyplazaa.pos.feature.billbook.BillBookViewModel
 import com.dailyplazaa.pos.feature.billbook.BillFilter
 import com.dailyplazaa.pos.feature.billing.BillingEffect
 import com.dailyplazaa.pos.feature.billing.BillingIntent
 import com.dailyplazaa.pos.feature.billing.BillingScreen
+import com.dailyplazaa.pos.feature.billing.BillingTopSearchHeader
 import com.dailyplazaa.pos.feature.billing.BillingViewModel
 import com.dailyplazaa.pos.feature.billing.GlobalVoiceSheet
 import com.dailyplazaa.pos.feature.customers.CustomerFilter
 import com.dailyplazaa.pos.feature.customers.CustomersEffect
 import com.dailyplazaa.pos.feature.customers.CustomersIntent
 import com.dailyplazaa.pos.feature.customers.CustomersScreen
+import com.dailyplazaa.pos.feature.customers.CustomersTopHeader
 import com.dailyplazaa.pos.feature.customers.CustomersViewModel
 import com.dailyplazaa.pos.feature.hisaab.HisaabSheet
 import com.dailyplazaa.pos.feature.hisaab.HisaabViewModel
@@ -107,6 +118,7 @@ import com.dailyplazaa.pos.feature.shop.ShopIntent
 import com.dailyplazaa.pos.feature.shop.ShopProfileScreen
 import com.dailyplazaa.pos.feature.shop.ShopViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -127,12 +139,26 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private var cachedStartupGateState: StartupGateState? = null
+        private var expiringSoonDismissedInSession: Boolean = false
     }
 
     @Inject lateinit var remoteConfig: RemoteConfigPort
     private var startupGateState by mutableStateOf<StartupGateState>(
         cachedStartupGateState ?: StartupGateState.Checking,
     )
+    private var remoteConfigRetryJob: Job? = null
+    private var isNetworkCallbackRegistered: Boolean = false
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (cachedStartupGateState != null && !remoteConfig.lastFetchSucceeded()) {
+                if (BuildConfig.DEBUG) {
+                    Log.d("StartupGate", "networkAvailable -> retrying Remote Config fetch")
+                }
+                retryRemoteConfigInBackground(reason = "networkAvailable")
+            }
+        }
+    }
     private var isFlexibleUpdateDownloaded by mutableStateOf(false)
     private val appUpdateManager: AppUpdateManager by lazy { AppUpdateManagerFactory.create(this) }
     private val inAppUpdateLauncher = registerForActivityResult(
@@ -157,6 +183,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         runCatching { appUpdateManager.registerListener(installStateListener) }
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            cm?.registerDefaultNetworkCallback(networkCallback)
+            isNetworkCallbackRegistered = cm != null
+        }
 
         if (cachedStartupGateState == null) lifecycleScope.launch {
             val startMs = System.currentTimeMillis()
@@ -207,7 +238,9 @@ class MainActivity : ComponentActivity() {
                 val shouldApplyLate =
                     reEvaluated is StartupGateState.ForceUpdate ||
                         reEvaluated is StartupGateState.Expired ||
-                        (reEvaluated is StartupGateState.ExpiringSoon && startupGateState is StartupGateState.Allowed)
+                        (reEvaluated is StartupGateState.ExpiringSoon &&
+                            !expiringSoonDismissedInSession &&
+                            startupGateState is StartupGateState.Allowed)
                 if (shouldApplyLate) {
                     cachedStartupGateState = reEvaluated
                     startupGateState = reEvaluated
@@ -227,6 +260,7 @@ class MainActivity : ComponentActivity() {
                 StartupGateHost(
                     state = startupGateState,
                     onContinueAnyway = {
+                        expiringSoonDismissedInSession = true
                         cachedStartupGateState = StartupGateState.Allowed
                         startupGateState = StartupGateState.Allowed
                     },
@@ -252,6 +286,8 @@ class MainActivity : ComponentActivity() {
                             onRestartForUpdate = {
                                 runCatching { appUpdateManager.completeUpdate() }
                             },
+                            isReadOnly = startupGateState is StartupGateState.Expired,
+                            onUpdateForReadOnly = { openPlayStoreForUpdate(context) },
                         )
                     }
                 }
@@ -261,6 +297,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (cachedStartupGateState != null && (!remoteConfig.lastFetchSucceeded() || BuildConfig.DEBUG)) {
+            retryRemoteConfigInBackground(reason = "onResume")
+        }
         runCatching {
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
                 when {
@@ -282,8 +321,53 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        remoteConfigRetryJob?.cancel()
+        if (isNetworkCallbackRegistered) {
+            runCatching {
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                cm?.unregisterNetworkCallback(networkCallback)
+            }
+            isNetworkCallbackRegistered = false
+        }
         runCatching { appUpdateManager.unregisterListener(installStateListener) }
         super.onDestroy()
+    }
+
+    private fun retryRemoteConfigInBackground(reason: String) {
+        if (remoteConfigRetryJob?.isActive == true) return
+        remoteConfigRetryJob = lifecycleScope.launch {
+            val updated = runCatching { remoteConfig.fetchAndActivate() }.getOrDefault(false)
+            val reEvaluated = AppExpiryPolicy.evaluate(
+                context = this@MainActivity,
+                currentVersionCode = BuildConfig.VERSION_CODE,
+                minSupportedVersionCode = remoteConfig.minSupportedVersionCode(),
+                isForceLocked = remoteConfig.isAppForceLocked(),
+                remoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
+                warningWindowDays = remoteConfig.expiryWarningWindowDays(),
+            )
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "StartupGate",
+                    "retryRemoteConfig($reason) ok=${remoteConfig.lastFetchSucceeded()} updated=$updated result=$reEvaluated",
+                )
+            }
+            if (remoteConfig.lastFetchSucceeded()) {
+                val shouldApply =
+                    reEvaluated is StartupGateState.ForceUpdate ||
+                        reEvaluated is StartupGateState.Expired ||
+                        (reEvaluated is StartupGateState.ExpiringSoon &&
+                            !expiringSoonDismissedInSession &&
+                            startupGateState is StartupGateState.Allowed) ||
+                        (reEvaluated is StartupGateState.Allowed && startupGateState is StartupGateState.Expired)
+                if (shouldApply) {
+                    cachedStartupGateState = reEvaluated
+                    startupGateState = reEvaluated
+                    if (reEvaluated is StartupGateState.ForceUpdate || reEvaluated is StartupGateState.Expired) {
+                        checkAndStartPlayInAppUpdate(reEvaluated)
+                    }
+                }
+            }
+        }
     }
 
     private fun checkAndStartPlayInAppUpdate(evaluated: StartupGateState) {
@@ -337,12 +421,42 @@ class MainActivity : ComponentActivity() {
 private fun DailyPlazaPosApp(
     updateReadyToRestart: Boolean = false,
     onRestartForUpdate: () -> Unit = {},
+    isReadOnly: Boolean = false,
+    onUpdateForReadOnly: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val updateReadyMsg = stringResource(DesignR.string.in_app_update_ready_msg)
     val updateRestartCta = stringResource(DesignR.string.in_app_update_restart_cta)
+    val readOnlyActionNewBill = stringResource(DesignR.string.read_only_action_new_bill)
+    val readOnlyActionRegisterShop = stringResource(DesignR.string.read_only_action_register_shop)
+    val readOnlyUpdateCta = stringResource(DesignR.string.read_only_update_cta)
+    val tutorialReadOnlyBadge = stringResource(DesignR.string.tutorial_read_only_badge)
+    val tutorialReadOnlyTitle = stringResource(DesignR.string.tutorial_read_only_title)
+    var lastReadOnlyNoticeMs by remember { mutableStateOf(0L) }
+    var lastReadOnlyAction by remember { mutableStateOf("") }
+    val notifyReadOnlyBlocked: (String) -> Unit = { actionLabel ->
+        val now = System.currentTimeMillis()
+        val isSameRecentAction = actionLabel == lastReadOnlyAction && now - lastReadOnlyNoticeMs < 2500L
+        if (!isSameRecentAction) {
+            lastReadOnlyNoticeMs = now
+            lastReadOnlyAction = actionLabel
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val message = context.getString(DesignR.string.read_only_action_blocked_msg, actionLabel)
+            scope.launch {
+                val res = snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = readOnlyUpdateCta,
+                    duration = SnackbarDuration.Short,
+                )
+                if (res == SnackbarResult.ActionPerformed) {
+                    onUpdateForReadOnly()
+                }
+            }
+        }
+    }
+    val notifyBillingReadOnlyBlocked: () -> Unit = { notifyReadOnlyBlocked(readOnlyActionNewBill) }
     LaunchedEffect(updateReadyToRestart) {
         if (updateReadyToRestart) {
             val res = snackbarHostState.showSnackbar(
@@ -387,7 +501,7 @@ private fun DailyPlazaPosApp(
     var isVoiceListening by remember { mutableStateOf(false) }
     var voiceFabToggleSignal by remember { mutableIntStateOf(0) }
     var showPhotoSourceSheet by remember { mutableStateOf(false) }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingPermission by remember { mutableStateOf<PosPermission?>(null) }
     var pendingPermissionCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -593,8 +707,25 @@ private fun DailyPlazaPosApp(
         }
     }
 
+    LaunchedEffect(isReadOnly) {
+        billingVm.setReadOnly(isReadOnly)
+        billBookVm.setReadOnly(isReadOnly)
+        customersVm.setReadOnly(isReadOnly)
+        hisaabVm.setReadOnly(isReadOnly)
+        shopVm.setReadOnly(isReadOnly)
+    }
+
     val isShopScreen = currentRoute == AppRoute.SHOP_PROFILE
     val checkoutDockVisible = currentRoute == AppRoute.BILLING && billingState.cart.isNotEmpty()
+    val onRequestBillingScan: () -> Unit = {
+        if (isReadOnly) {
+            notifyBillingReadOnlyBlocked()
+        } else {
+            requestPermissionFlow(PosPermission.CAMERA) {
+                billingVm.onIntent(BillingIntent.OpenScanner(true))
+            }
+        }
+    }
 
     CompositionLocalProvider(
         LocalPosSnackbarHostState provides snackbarHostState,
@@ -606,15 +737,65 @@ private fun DailyPlazaPosApp(
     Box(modifier = Modifier.fillMaxSize().clearFocusOnOutsideTap()) {
         Scaffold(
             topBar = {
-                if (!isShopScreen) {
-                    TopShopAppBar(
-                        shopName = shopState.shop.displayName,
-                        shopArea = shopState.shop.displayArea,
-                        isRegistered = shopState.shop.isRegistered,
-                        overdueCount = hisaabState.overdueCount,
-                        onOpenShopProfile = { currentRoute = AppRoute.SHOP_PROFILE },
-                        onOpenLedger = { showHisaabSheet = true },
-                    )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (isReadOnly) {
+                        ReadOnlyModeBanner(
+                            onUpdateClick = onUpdateForReadOnly,
+                            contentModifier = Modifier.spotlightTarget(PosSpotlightIds.READ_ONLY_BANNER),
+                        )
+                    }
+                    if (!isShopScreen) {
+                        TopShopAppBar(
+                            shopName = shopState.shop.displayName,
+                            shopArea = shopState.shop.displayArea,
+                            isRegistered = shopState.shop.isRegistered,
+                            overdueCount = hisaabState.overdueCount,
+                            onOpenShopProfile = {
+                                if (isReadOnly && !shopState.shop.isRegistered) {
+                                    notifyReadOnlyBlocked(readOnlyActionRegisterShop)
+                                } else {
+                                    currentRoute = AppRoute.SHOP_PROFILE
+                                }
+                            },
+                            onOpenLedger = { showHisaabSheet = true },
+                            includeStatusBarInsets = !isReadOnly,
+                            isShopRegisterLocked = isReadOnly && !shopState.shop.isRegistered,
+                            bottomContent = when (currentRoute) {
+                                AppRoute.BILLING -> {
+                                    {
+                                        BillingTopSearchHeader(
+                                            state = billingState,
+                                            onIntent = billingVm::onIntent,
+                                            onRequestScan = onRequestBillingScan,
+                                            isReadOnly = isReadOnly,
+                                            onReadOnlyBlocked = notifyBillingReadOnlyBlocked,
+                                        )
+                                    }
+                                }
+                                AppRoute.BILL_BOOK -> {
+                                    {
+                                        BillBookTopFilterHeader(
+                                            state = billBookState,
+                                            onIntent = billBookVm::onIntent,
+                                            onOpenReceiptReturnTour = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.RECEIPT_RETURN_JOURNEY }) else null,
+                                        )
+                                    }
+                                }
+                                AppRoute.CUSTOMERS -> {
+                                    {
+                                        CustomersTopHeader(
+                                            state = customersState,
+                                            onIntent = customersVm::onIntent,
+                                            onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY }) else null,
+                                            isReadOnly = isReadOnly,
+                                            onReadOnlyBlocked = notifyReadOnlyBlocked,
+                                        )
+                                    }
+                                }
+                                else -> null
+                            },
+                        )
+                    }
                 }
             },
             bottomBar = {
@@ -635,77 +816,8 @@ private fun DailyPlazaPosApp(
                 }
             },
         ) { innerPadding ->
-            when (currentRoute) {
-                AppRoute.BILLING -> BillingScreen(
-                    state = billingState,
-                    onIntent = billingVm::onIntent,
-                    onRequestScan = {
-                        requestPermissionFlow(PosPermission.CAMERA) {
-                            billingVm.onIntent(BillingIntent.OpenScanner(true))
-                        }
-                    },
-                    onRequestVoice = {
-                        if (PosPermissionManager.isGranted(context, PosPermission.MICROPHONE)) {
-                            showVoiceSheet = true
-                        } else {
-                            requestPermissionFlow(PosPermission.MICROPHONE) { showVoiceSheet = true }
-                        }
-                    },
-                    onRequestCameraPermissionInSheet = {
-                        requestPermissionFlow(PosPermission.CAMERA) {
-                            billingVm.onIntent(BillingIntent.OpenScanner(true))
-                        }
-                    },
-                    onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.BLANK_SCREEN_ADD_BILL }) else null,
-                    onOpenCartTour = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.CART_MANAGEMENT_JOURNEY }) else null,
-                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
-                )
-                AppRoute.BILL_BOOK -> BillBookScreen(
-                    state = billBookState,
-                    onIntent = billBookVm::onIntent,
-                    onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.BILLBOOK_BASIC_JOURNEY }) else null,
-                    onOpenReceiptReturnTour = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.RECEIPT_RETURN_JOURNEY }) else null,
-                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
-                )
-                AppRoute.CUSTOMERS -> CustomersScreen(
-                    state = customersState,
-                    onIntent = customersVm::onIntent,
-                    onStartBillForCustomer = { cust ->
-                        billingVm.onIntent(BillingIntent.SelectCustomer(cust))
-                        selectedTab = PosTab.BILL
-                        currentRoute = AppRoute.BILLING
-                        showPosToast(context, context.getString(DesignR.string.customers_selected_for_bill_toast, cust.name))
-                    },
-                    onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY }) else null,
-                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
-                )
-                AppRoute.SETTINGS -> SettingsScreen(
-                    state = settingsState,
-                    onSetLanguage = settingsVm::setLanguage,
-                    onSetUnblockPct = settingsVm::setUnblockPct,
-                    onSetIncludeSmsLink = settingsVm::setIncludeSmsLink,
-                    onSetCrashDiagnostics = settingsVm::setCrashDiagnostics,
-                    onRequestPermission = { perm -> requestPermissionFlow(perm) {} },
-                    onResetDemoDb = settingsVm::resetDemoDatabase,
-                    onWipeAll = settingsVm::wipeAll,
-                    onOpenSupport = settingsVm::openSupportEmail,
-                    helpGuidesEnabled = helpGuidesEnabled,
-                    onSetHelpGuidesEnabled = { enabled ->
-                        helpGuidesEnabled = enabled
-                        PosTutorialPrefs.setHelpGuidesEnabled(context, enabled)
-                    },
-                    onOpenTutorials = { showTutorialMenu = true },
-                    onOpenOverdueTour = if (helpGuidesEnabled) ({
-                        selectedTab = PosTab.CUSTOMERS
-                        currentRoute = AppRoute.CUSTOMERS
-                        activeTutorialTour = PosTutorialTourId.OVERDUE_RECOVERY_JOURNEY
-                    }) else null,
-                    onOpenPermissionsVoiceTour = if (helpGuidesEnabled) ({
-                        activeTutorialTour = PosTutorialTourId.PERMISSIONS_VOICE_AI_JOURNEY
-                    }) else null,
-                    modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
-                )
-                AppRoute.SHOP_PROFILE -> ShopProfileScreen(
+            if (isShopScreen) {
+                ShopProfileScreen(
                     state = shopState,
                     onIntent = shopVm::onIntent,
                     onBack = {
@@ -729,8 +841,130 @@ private fun DailyPlazaPosApp(
                             PosTutorialTourId.SHOP_REGISTRATION_JOURNEY
                         }
                     }) else null,
-                    modifier = Modifier.imePadding(),
+                    includeStatusBarInsets = !isReadOnly,
+                    isReadOnly = isReadOnly,
+                    onReadOnlyBlocked = notifyReadOnlyBlocked,
+                    modifier = Modifier
+                        .padding(top = innerPadding.calculateTopPadding())
+                        .imePadding(),
                 )
+            } else {
+                PosTabContentHost(
+                    innerPadding = innerPadding,
+                    floatingContent = when (currentRoute) {
+                        AppRoute.BILLING -> {
+                            {
+                                DraggableVoiceFab(
+                                    checkoutDockVisible = checkoutDockVisible && !showVoiceSheet,
+                                    isListening = !isReadOnly && showVoiceSheet && isVoiceListening,
+                                    constrainToContainer = true,
+                                    modifier = Modifier.alpha(if (isReadOnly) 0.45f else 1f),
+                                    onClick = {
+                                        if (isReadOnly) {
+                                            notifyBillingReadOnlyBlocked()
+                                        } else if (showVoiceSheet) {
+                                            voiceFabToggleSignal += 1
+                                        } else if (PosPermissionManager.isGranted(context, PosPermission.MICROPHONE)) {
+                                            showVoiceSheet = true
+                                        } else {
+                                            requestPermissionFlow(PosPermission.MICROPHONE) { showVoiceSheet = true }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        else -> null
+                    },
+                ) {
+                    when (currentRoute) {
+                        AppRoute.BILLING -> {
+                            LaunchedEffect(isReadOnly) {
+                                billingVm.setReadOnly(isReadOnly)
+                            }
+                            BillingScreen(
+                                state = billingState,
+                                onIntent = billingVm::onIntent,
+                                onRequestScan = onRequestBillingScan,
+                                onRequestVoice = {
+                                    if (isReadOnly) {
+                                        notifyBillingReadOnlyBlocked()
+                                    } else if (PosPermissionManager.isGranted(context, PosPermission.MICROPHONE)) {
+                                        showVoiceSheet = true
+                                    } else {
+                                        requestPermissionFlow(PosPermission.MICROPHONE) { showVoiceSheet = true }
+                                    }
+                                },
+                                onRequestCameraPermissionInSheet = {
+                                    if (isReadOnly) {
+                                        notifyBillingReadOnlyBlocked()
+                                    } else {
+                                        requestPermissionFlow(PosPermission.CAMERA) {
+                                            billingVm.onIntent(BillingIntent.OpenScanner(true))
+                                        }
+                                    }
+                                },
+                                isReadOnly = isReadOnly,
+                                onReadOnlyBlocked = notifyReadOnlyBlocked,
+                                onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.BLANK_SCREEN_ADD_BILL }) else null,
+                                onOpenCartTour = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.CART_MANAGEMENT_JOURNEY }) else null,
+                                showTopEntryPanel = false,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        AppRoute.BILL_BOOK -> BillBookScreen(
+                            state = billBookState,
+                            onIntent = billBookVm::onIntent,
+                            onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.BILLBOOK_BASIC_JOURNEY }) else null,
+                            onOpenReceiptReturnTour = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.RECEIPT_RETURN_JOURNEY }) else null,
+                            showTopFilterHeader = false,
+                            isReadOnly = isReadOnly,
+                            onReadOnlyBlocked = notifyReadOnlyBlocked,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        AppRoute.CUSTOMERS -> CustomersScreen(
+                            state = customersState,
+                            onIntent = customersVm::onIntent,
+                            onStartBillForCustomer = { cust ->
+                                billingVm.onIntent(BillingIntent.SelectCustomer(cust))
+                                selectedTab = PosTab.BILL
+                                currentRoute = AppRoute.BILLING
+                                showPosToast(context, context.getString(DesignR.string.customers_selected_for_bill_toast, cust.name))
+                            },
+                            onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY }) else null,
+                            showTopHeader = false,
+                            isReadOnly = isReadOnly,
+                            onReadOnlyBlocked = notifyReadOnlyBlocked,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        AppRoute.SETTINGS -> SettingsScreen(
+                            state = settingsState,
+                            onSetLanguage = settingsVm::setLanguage,
+                            onSetUnblockPct = settingsVm::setUnblockPct,
+                            onSetIncludeSmsLink = settingsVm::setIncludeSmsLink,
+                            onSetCrashDiagnostics = settingsVm::setCrashDiagnostics,
+                            onRequestPermission = { perm -> requestPermissionFlow(perm) {} },
+                            onResetDemoDb = settingsVm::resetDemoDatabase,
+                            onWipeAll = settingsVm::wipeAll,
+                            onOpenSupport = settingsVm::openSupportEmail,
+                            helpGuidesEnabled = helpGuidesEnabled,
+                            onSetHelpGuidesEnabled = { enabled ->
+                                helpGuidesEnabled = enabled
+                                PosTutorialPrefs.setHelpGuidesEnabled(context, enabled)
+                            },
+                            onOpenTutorials = { showTutorialMenu = true },
+                            onOpenOverdueTour = if (helpGuidesEnabled) ({
+                                selectedTab = PosTab.CUSTOMERS
+                                currentRoute = AppRoute.CUSTOMERS
+                                activeTutorialTour = PosTutorialTourId.OVERDUE_RECOVERY_JOURNEY
+                            }) else null,
+                            onOpenPermissionsVoiceTour = if (helpGuidesEnabled) ({
+                                activeTutorialTour = PosTutorialTourId.PERMISSIONS_VOICE_AI_JOURNEY
+                            }) else null,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        AppRoute.SHOP_PROFILE -> Unit
+                    }
+                }
             }
         }
 
@@ -787,26 +1021,30 @@ private fun DailyPlazaPosApp(
             )
         }
 
-        // Global Root-Level Topmost Draggable Voice AI FAB (hidden on full-screen Shop Registration/Profile flow)
-        if (!isShopScreen) {
-            DraggableVoiceFab(
-                checkoutDockVisible = checkoutDockVisible && !showVoiceSheet,
-                isListening = showVoiceSheet && isVoiceListening,
-                onClick = {
-                    if (showVoiceSheet) {
-                        voiceFabToggleSignal += 1
-                    } else if (PosPermissionManager.isGranted(context, PosPermission.MICROPHONE)) {
-                        showVoiceSheet = true
-                    } else {
-                        requestPermissionFlow(PosPermission.MICROPHONE) { showVoiceSheet = true }
-                    }
-                },
-            )
-        }
+
 
         // Interactive Step-by-Step Spotlight Coach-Mark Overlay (renders above Scaffold & DraggableVoiceFab)
         activeTutorialTour?.let { tourId ->
-            val steps = buildBillingTutorialSteps(tourId)
+            val baseSteps = buildBillingTutorialSteps(tourId)
+            val readOnlyActionRes = tourId.readOnlyActionRes
+            val steps = if (isReadOnly && readOnlyActionRes != null) {
+                val actionLabel = stringResource(readOnlyActionRes)
+                val readOnlyDesc = stringResource(DesignR.string.tutorial_read_only_desc, actionLabel)
+                listOf(
+                    SpotlightStep(
+                        id = "read_only_update_first",
+                        targetKey = PosSpotlightIds.READ_ONLY_BANNER,
+                        badge = tutorialReadOnlyBadge,
+                        title = tutorialReadOnlyTitle,
+                        description = readOnlyDesc,
+                        icon = PosIcons.ShieldCheck,
+                        cornerRadiusDp = 12.dp,
+                        paddingDp = 2.dp,
+                    ),
+                ) + baseSteps
+            } else {
+                baseSteps
+            }
             PosSpotlightOverlay(
                 steps = steps,
                 registry = spotlightRegistry,
@@ -837,8 +1075,8 @@ private fun DailyPlazaPosApp(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(bottom = 12.dp)
-                    .zIndex(1000f),
+                    .padding(bottom = if (!isShopScreen) 66.dp else 12.dp)
+                    .zIndex(10_000f),
             )
         }
     }
@@ -906,6 +1144,8 @@ private fun DailyPlazaPosApp(
                 currentRoute = AppRoute.BILL_BOOK
             },
             onDismiss = { showHisaabSheet = false },
+            isReadOnly = isReadOnly,
+            onReadOnlyBlocked = notifyReadOnlyBlocked,
         )
     }
 

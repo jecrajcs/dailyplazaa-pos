@@ -25,6 +25,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -49,6 +52,34 @@ class BillingViewModel @Inject constructor(
 
     private val _effects = MutableSharedFlow<BillingEffect>(extraBufferCapacity = 8)
     val effects: SharedFlow<BillingEffect> = _effects.asSharedFlow()
+
+    @Volatile
+    private var isReadOnlyMode: Boolean = false
+
+    @Volatile
+    private var lastReadOnlyToastAtMs: Long = 0L
+
+    @Volatile
+    private var pendingRestoredCustomerId: String? = null
+
+    fun setReadOnly(readOnly: Boolean) {
+        isReadOnlyMode = readOnly
+        if (readOnly) {
+            _uiState.update { state ->
+                state.copy(
+                    showScannerSheet = false,
+                    unmatchedBarcode = null,
+                    showDiscountSheet = false,
+                    showCustomerSheet = false,
+                    customerPickerForCredit = false,
+                    showSplitSheet = false,
+                    renameLineTarget = null,
+                    parsedPreviewItems = emptyList(),
+                    editingCartLineId = null,
+                )
+            }
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -84,20 +115,106 @@ class BillingViewModel @Inject constructor(
                 Triple(catalog, customers, statsMap)
             }.collect { (catalog, customers, statsMap) ->
                 val blockedIds = statsMap.filterValues { it.isCreditBlocked }.keys
+                val pendingId = pendingRestoredCustomerId
+                val matchedPending = if (pendingId != null) {
+                    customers.firstOrNull { it.customerId == pendingId }
+                } else {
+                    null
+                }
+                if (matchedPending != null) {
+                    pendingRestoredCustomerId = null
+                }
                 _uiState.update { state ->
+                    val syncedSelected = when {
+                        state.selectedCustomer != null ->
+                            customers.firstOrNull { it.customerId == state.selectedCustomer.customerId }
+                                ?: state.selectedCustomer
+                        matchedPending != null -> matchedPending
+                        else -> null
+                    }
                     state.copy(
                         catalog = catalog,
                         filteredCatalog = filterCatalog(catalog, state.searchQuery),
                         customers = customers,
+                        selectedCustomer = syncedSelected,
                         customerStats = statsMap,
                         blockedCustomerIds = blockedIds,
                     )
                 }
             }
         }
+
+        // Restore persisted active cart draft first, then auto-save subsequent edits
+        viewModelScope.launch {
+            val rawDraft = runCatching { repository.getSetting(CartDraftSerializer.SETTING_KEY) }.getOrNull()
+            val decoded = rawDraft?.let { CartDraftSerializer.decode(it) }
+            if (decoded != null && decoded.cart.isNotEmpty() && _uiState.value.cart.isEmpty()) {
+                val restoredCustomer = decoded.selectedCustomerId?.let { custId ->
+                    _uiState.value.customers.firstOrNull { it.customerId == custId }
+                }
+                pendingRestoredCustomerId = if (restoredCustomer == null) decoded.selectedCustomerId else null
+                _uiState.update { state ->
+                    if (state.cart.isNotEmpty()) {
+                        state
+                    } else {
+                        state.copy(
+                            cart = decoded.cart,
+                            discount = decoded.discount,
+                            selectedCustomer = restoredCustomer,
+                        )
+                    }
+                }
+            }
+
+            _uiState
+                .map { state ->
+                    Triple(
+                        state.cart,
+                        state.discount,
+                        state.selectedCustomer?.customerId ?: pendingRestoredCustomerId,
+                    )
+                }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { (cart, discount, customerId) ->
+                    if (isReadOnlyMode) return@collect
+                    if (cart.isEmpty()) {
+                        pendingRestoredCustomerId = null
+                        runCatching { repository.deleteSetting(CartDraftSerializer.SETTING_KEY) }
+                    } else {
+                        val payload = CartDraftSerializer.encode(
+                            cart = cart,
+                            discount = discount,
+                            selectedCustomerId = customerId,
+                        )
+                        runCatching { repository.setSetting(CartDraftSerializer.SETTING_KEY, payload) }
+                    }
+                }
+        }
+    }
+
+
+    private fun isAllowedInReadOnly(intent: BillingIntent): Boolean = when (intent) {
+        is BillingIntent.UpdateSearch,
+        BillingIntent.DismissUnmatchedBarcode,
+        BillingIntent.DismissParsedPreview -> true
+        is BillingIntent.OpenScanner -> !intent.open
+        is BillingIntent.OpenDiscount -> !intent.open
+        is BillingIntent.OpenCustomerPicker -> !intent.open
+        is BillingIntent.OpenSplitSheet -> !intent.open
+        is BillingIntent.RequestRename -> intent.item == null
+        else -> false
     }
 
     fun onIntent(intent: BillingIntent) {
+        if (isReadOnlyMode && !isAllowedInReadOnly(intent)) {
+            val now = System.currentTimeMillis()
+            if (now - lastReadOnlyToastAtMs >= 2500L) {
+                lastReadOnlyToastAtMs = now
+                _effects.tryEmit(BillingEffect.ShowMessageToast("Read-Only Mode: Update app from Play Store to create or edit bills."))
+            }
+            return
+        }
         when (intent) {
             is BillingIntent.UpdateSearch -> {
                 _uiState.update { state ->
@@ -279,6 +396,7 @@ class BillingViewModel @Inject constructor(
                     }
                     return
                 }
+                pendingRestoredCustomerId = null
                 _uiState.update {
                     it.copy(
                         selectedCustomer = intent.customer,

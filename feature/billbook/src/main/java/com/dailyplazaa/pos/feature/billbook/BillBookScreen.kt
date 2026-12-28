@@ -102,14 +102,81 @@ import java.util.Locale
 import kotlin.math.ceil
 
 @Composable
+fun BillBookTopFilterHeader(
+    state: BillBookUiState,
+    onIntent: (BillBookIntent) -> Unit,
+    onOpenReceiptReturnTour: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp)
+            .spotlightTarget(PosSpotlightIds.BILLBOOK_FILTER_ROW),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PosFilterChip(
+            label = stringResource(DesignR.string.filter_all, state.allCount),
+            active = state.filter == BillFilter.ALL,
+            tone = PosFilterChipTone.NEUTRAL,
+            onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.ALL)) },
+            modifier = Modifier
+                .weight(1f)
+                .testTag(PosTestTags.BILLBOOK_FILTER_ALL),
+        )
+        PosFilterChip(
+            label = stringResource(DesignR.string.filter_credit, state.creditCount),
+            active = state.filter == BillFilter.CREDIT,
+            tone = PosFilterChipTone.ERROR,
+            onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.CREDIT)) },
+            modifier = Modifier
+                .weight(1f)
+                .testTag(PosTestTags.BILLBOOK_FILTER_CREDIT),
+        )
+        PosFilterChip(
+            label = stringResource(DesignR.string.filter_cash, state.cashCount),
+            active = state.filter == BillFilter.CASH,
+            tone = PosFilterChipTone.SUCCESS,
+            onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.CASH)) },
+            modifier = Modifier
+                .weight(1f)
+                .testTag(PosTestTags.BILLBOOK_FILTER_CASH),
+        )
+        PosFilterChip(
+            label = stringResource(DesignR.string.filter_upi, state.upiCount),
+            active = state.filter == BillFilter.UPI,
+            tone = PosFilterChipTone.PRIMARY,
+            onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.UPI)) },
+            modifier = Modifier
+                .weight(1f)
+                .testTag(PosTestTags.BILLBOOK_FILTER_UPI),
+        )
+        if (onOpenReceiptReturnTour != null) {
+            PosSheetHelpButton(
+                expanded = false,
+                onToggle = onOpenReceiptReturnTour,
+            )
+        }
+    }
+}
+
+@Composable
 fun BillBookScreen(
     state: BillBookUiState,
     onIntent: (BillBookIntent) -> Unit,
     modifier: Modifier = Modifier,
     onOpenTutorials: (() -> Unit)? = null,
     onOpenReceiptReturnTour: (() -> Unit)? = null,
+    showTopFilterHeader: Boolean = true,
+    isReadOnly: Boolean = false,
+    onReadOnlyBlocked: (String) -> Unit = {},
 ) {
     val ext = MaterialTheme.extendedColors
+    val actionSettleDue = stringResource(DesignR.string.read_only_action_settle_due)
+    val actionRecordReturn = stringResource(DesignR.string.read_only_action_record_return)
+    val actionVoidBill = stringResource(DesignR.string.read_only_action_void_bill)
     val nowEpoch = remember(state.allBills) { System.currentTimeMillis() }
 
     Column(
@@ -117,66 +184,22 @@ fun BillBookScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // Region 3A — Fixed Filter Header (Outside LazyColumn, never scrolls)
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(2.dp),
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .spotlightTarget(PosSpotlightIds.BILLBOOK_FILTER_ROW),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PosFilterChip(
-                        label = stringResource(DesignR.string.filter_all, state.allCount),
-                        active = state.filter == BillFilter.ALL,
-                        tone = PosFilterChipTone.NEUTRAL,
-                        onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.ALL)) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(PosTestTags.BILLBOOK_FILTER_ALL),
+        if (showTopFilterHeader) {
+            // Region 3A — Fixed Filter Header (Outside LazyColumn, never scrolls)
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(2.dp),
+            ) {
+                Column {
+                    BillBookTopFilterHeader(
+                        state = state,
+                        onIntent = onIntent,
+                        onOpenReceiptReturnTour = onOpenReceiptReturnTour,
                     )
-                    PosFilterChip(
-                        label = stringResource(DesignR.string.filter_credit, state.creditCount),
-                        active = state.filter == BillFilter.CREDIT,
-                        tone = PosFilterChipTone.ERROR,
-                        onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.CREDIT)) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(PosTestTags.BILLBOOK_FILTER_CREDIT),
-                    )
-                    PosFilterChip(
-                        label = stringResource(DesignR.string.filter_cash, state.cashCount),
-                        active = state.filter == BillFilter.CASH,
-                        tone = PosFilterChipTone.SUCCESS,
-                        onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.CASH)) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(PosTestTags.BILLBOOK_FILTER_CASH),
-                    )
-                    PosFilterChip(
-                        label = stringResource(DesignR.string.filter_upi, state.upiCount),
-                        active = state.filter == BillFilter.UPI,
-                        tone = PosFilterChipTone.PRIMARY,
-                        onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.UPI)) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(PosTestTags.BILLBOOK_FILTER_UPI),
-                    )
-                    if (onOpenReceiptReturnTour != null) {
-                        PosSheetHelpButton(
-                            expanded = false,
-                            onToggle = onOpenReceiptReturnTour,
-                        )
-                    }
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
 
@@ -289,12 +312,13 @@ fun BillBookScreen(
                         minUnblockPct = state.minUnblockPct,
                         shopName = state.shopName,
                         returnsEnabled = state.returnsEnabled,
+                        isReadOnly = isReadOnly,
                         onToggleExpand = { onIntent(BillBookIntent.ToggleExpand(bill.billId)) },
-                        onMarkPaid = { onIntent(BillBookIntent.OpenSettle(bill)) },
+                        onMarkPaid = { if (isReadOnly) onReadOnlyBlocked(actionSettleDue) else onIntent(BillBookIntent.OpenSettle(bill)) },
                         onSendReminder = { ch, msg -> onIntent(BillBookIntent.SendReminder(bill, ch, msg)) },
                         onShare = { text -> onIntent(BillBookIntent.ShareBill(bill, text)) },
-                        onReturn = { onIntent(BillBookIntent.OpenReturn(bill)) },
-                        onVoid = { onIntent(BillBookIntent.OpenVoid(bill)) },
+                        onReturn = { if (isReadOnly) onReadOnlyBlocked(actionRecordReturn) else onIntent(BillBookIntent.OpenReturn(bill)) },
+                        onVoid = { if (isReadOnly) onReadOnlyBlocked(actionVoidBill) else onIntent(BillBookIntent.OpenVoid(bill)) },
                         modifier = if (index == 0) {
                             Modifier.spotlightTarget(PosSpotlightIds.BILLBOOK_FIRST_CARD)
                         } else {
@@ -340,6 +364,7 @@ private fun BillCard(
     minUnblockPct: Int,
     shopName: String,
     returnsEnabled: Boolean,
+    isReadOnly: Boolean = false,
     onToggleExpand: () -> Unit,
     onMarkPaid: () -> Unit,
     onSendReminder: (ReminderChannel, String) -> Unit,
@@ -621,6 +646,7 @@ private fun BillCard(
                             color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 44.dp)
+                                .alpha(if (isReadOnly) 0.45f else 1f)
                                 .testTag(PosTestTags.BILLBOOK_MARK_PAID),
                         ) {
                             Box(
@@ -797,7 +823,8 @@ private fun BillCard(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .defaultMinSize(minHeight = 44.dp),
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .alpha(if (isReadOnly) 0.45f else 1f),
                             ) {
                                 Icon(PosIcons.RotateCcw, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(
@@ -820,7 +847,8 @@ private fun BillCard(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .defaultMinSize(minHeight = 44.dp),
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .alpha(if (isReadOnly) 0.45f else 1f),
                             ) {
                                 Icon(PosIcons.Ban, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(

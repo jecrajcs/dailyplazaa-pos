@@ -292,8 +292,14 @@ interface AppSettingsDao {
     @Query("SELECT * FROM app_settings")
     fun observeAll(): Flow<List<AppSettingEntity>>
 
+    @Query("SELECT setting_value FROM app_settings WHERE setting_key = :key LIMIT 1")
+    suspend fun getValue(key: String): String?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(setting: AppSettingEntity)
+
+    @Query("DELETE FROM app_settings WHERE setting_key = :key")
+    suspend fun deleteByKey(key: String)
 
     @Query("DELETE FROM app_settings")
     suspend fun deleteAll()

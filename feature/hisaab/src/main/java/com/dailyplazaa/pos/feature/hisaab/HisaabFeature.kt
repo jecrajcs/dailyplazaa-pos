@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -129,7 +130,14 @@ class HisaabViewModel @Inject constructor(
         }
     }
 
+    private var isReadOnly: Boolean = false
+
+    fun setReadOnly(readOnly: Boolean) {
+        isReadOnly = readOnly
+    }
+
     fun saveUncataloguedToCatalog() {
+        if (isReadOnly) return
         viewModelScope.launch {
             _uiState.value.uncataloguedItems.forEach { item ->
                 repository.upsertCatalogItem(
@@ -152,8 +160,11 @@ fun HisaabSheet(
     onSaveUncatalogued: () -> Unit,
     onRemindOverdue: () -> Unit,
     onDismiss: () -> Unit,
+    isReadOnly: Boolean = false,
+    onReadOnlyBlocked: (String) -> Unit = {},
 ) {
     val ext = MaterialTheme.extendedColors
+    val actionSaveCatalog = stringResource(DesignR.string.read_only_action_save_catalog)
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.82f).dp
 
     var showSheetHelp by remember { mutableStateOf(false) }
@@ -266,10 +277,12 @@ fun HisaabSheet(
                             )
                         }
                         Button(
-                            onClick = onSaveUncatalogued,
+                            onClick = { if (isReadOnly) onReadOnlyBlocked(actionSaveCatalog) else onSaveUncatalogued() },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 44.dp)
+                                .alpha(if (isReadOnly) 0.45f else 1f),
                         ) {
                             Text(
                                 text = stringResource(DesignR.string.hisaab_save_one_tap),

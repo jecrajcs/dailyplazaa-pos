@@ -67,6 +67,7 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
@@ -102,6 +103,67 @@ import java.text.BreakIterator
 import kotlinx.coroutines.delay
 
 @Composable
+fun BillingTopSearchHeader(
+    state: BillingUiState,
+    onIntent: (BillingIntent) -> Unit,
+    onRequestScan: () -> Unit,
+    isReadOnly: Boolean = false,
+    onReadOnlyBlocked: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val quickRowState = rememberLazyListState()
+    val quickItems = state.filteredCatalog.take(20)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(top = 0.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SmartEntryBar(
+            query = state.searchQuery,
+            onQueryChange = { onIntent(BillingIntent.UpdateSearch(it)) },
+            onAddAmount = { onIntent(BillingIntent.AddAmountFromSearch) },
+            onAddText = { onIntent(BillingIntent.ParseSearchTextToPreview) },
+            onScanClick = onRequestScan,
+            enabled = !isReadOnly,
+            onDisabledClick = onReadOnlyBlocked,
+            modifier = Modifier
+                .padding(horizontal = 12.dp)
+                .alpha(if (isReadOnly) 0.45f else 1f)
+                .spotlightTarget(PosSpotlightIds.BILLING_SEARCH_BAR, topInsetDp = 8.dp),
+        )
+
+        // Render Quick-Add LazyRow only when items exist so empty state keeps uniform top/bottom padding
+        if (quickItems.isNotEmpty()) {
+            LazyRow(
+                state = quickRowState,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(PosSpotlightIds.BILLING_QUICK_ADD_ROW)
+                    .testTag(PosTestTags.BILLING_QUICK_ADD_ROW),
+            ) {
+                items(
+                    items = quickItems,
+                    key = { it.itemId },
+                ) { item ->
+                    Box(modifier = Modifier.alpha(if (isReadOnly) 0.45f else 1f)) {
+                        QuickAddCard(
+                            item = item,
+                            onClick = {
+                                if (isReadOnly) onReadOnlyBlocked() else onIntent(BillingIntent.AddCatalogItem(item))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun BillingScreen(
     state: BillingUiState,
     onIntent: (BillingIntent) -> Unit,
@@ -109,60 +171,35 @@ fun BillingScreen(
     onRequestVoice: () -> Unit,
     onRequestCameraPermissionInSheet: () -> Unit,
     modifier: Modifier = Modifier,
+    isReadOnly: Boolean = false,
+    onReadOnlyBlocked: (String) -> Unit = {},
     onOpenTutorials: (() -> Unit)? = null,
     onOpenCartTour: (() -> Unit)? = null,
+    showTopEntryPanel: Boolean = true,
 ) {
-    val quickRowState = rememberLazyListState()
-
+    val actionNewBill = stringResource(DesignR.string.read_only_action_new_bill)
+    val actionEditCartItem = stringResource(DesignR.string.read_only_action_edit_cart_item)
+    val actionRemoveCartItem = stringResource(DesignR.string.read_only_action_remove_cart_item)
+    val actionChangeQty = stringResource(DesignR.string.read_only_action_change_qty)
+    val actionApplyDiscount = stringResource(DesignR.string.read_only_action_apply_discount)
+    val actionSelectCustomer = stringResource(DesignR.string.read_only_action_select_customer)
+    val actionCompleteBill = stringResource(DesignR.string.read_only_action_complete_bill)
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // Region 2A — Top Entry & Quick-Add Panel (Fixed Top)
-        val quickItems = state.filteredCatalog.take(20)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SmartEntryBar(
-                query = state.searchQuery,
-                onQueryChange = { onIntent(BillingIntent.UpdateSearch(it)) },
-                onAddAmount = { onIntent(BillingIntent.AddAmountFromSearch) },
-                onAddText = { onIntent(BillingIntent.ParseSearchTextToPreview) },
-                onScanClick = onRequestScan,
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .spotlightTarget(PosSpotlightIds.BILLING_SEARCH_BAR),
+        if (showTopEntryPanel) {
+            // Region 2A — Top Entry & Quick-Add Panel (Fixed Top)
+            BillingTopSearchHeader(
+                state = state,
+                onIntent = onIntent,
+                onRequestScan = onRequestScan,
+                isReadOnly = isReadOnly,
+                onReadOnlyBlocked = { onReadOnlyBlocked(actionNewBill) },
             )
-
-            // Render Quick-Add LazyRow only when items exist so empty state keeps uniform top/bottom padding
-            if (quickItems.isNotEmpty()) {
-                LazyRow(
-                    state = quickRowState,
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .spotlightTarget(PosSpotlightIds.BILLING_QUICK_ADD_ROW)
-                        .testTag(PosTestTags.BILLING_QUICK_ADD_ROW),
-                ) {
-                    items(
-                        items = quickItems,
-                        key = { it.itemId },
-                    ) { item ->
-                        QuickAddCard(
-                            item = item,
-                            onClick = { onIntent(BillingIntent.AddCatalogItem(item)) },
-                        )
-                    }
-                }
-            }
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.surfaceVariant)
         }
-        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.surfaceVariant)
 
         // Region 2B — Scrollable Cart List
         Column(
@@ -226,6 +263,7 @@ fun BillingScreen(
                 EmptyCartState(
                     onScan = onRequestScan,
                     onSpeak = onRequestVoice,
+                    isReadOnly = isReadOnly,
                     onOpenTutorials = onOpenTutorials,
                     modifier = Modifier.weight(1f),
                 )
@@ -251,10 +289,19 @@ fun BillingScreen(
                             CartItemCard(
                                 item = item,
                                 isNewest = index == 0,
-                                onIncrement = { onIntent(BillingIntent.UpdateCartQty(item.lineId, 1)) },
-                                onDecrement = { onIntent(BillingIntent.UpdateCartQty(item.lineId, -1)) },
-                                onRename = { onIntent(BillingIntent.OpenEditCartItemSheet(item)) },
-                                onDelete = { onIntent(BillingIntent.RemoveCartItem(item.lineId)) },
+                                isReadOnly = isReadOnly,
+                                onIncrement = {
+                                    if (isReadOnly) onReadOnlyBlocked(actionChangeQty) else onIntent(BillingIntent.UpdateCartQty(item.lineId, 1))
+                                },
+                                onDecrement = {
+                                    if (isReadOnly) onReadOnlyBlocked(actionChangeQty) else onIntent(BillingIntent.UpdateCartQty(item.lineId, -1))
+                                },
+                                onRename = {
+                                    if (isReadOnly) onReadOnlyBlocked(actionEditCartItem) else onIntent(BillingIntent.OpenEditCartItemSheet(item))
+                                },
+                                onDelete = {
+                                    if (isReadOnly) onReadOnlyBlocked(actionRemoveCartItem) else onIntent(BillingIntent.RemoveCartItem(item.lineId))
+                                },
                             )
                         }
                     }
@@ -264,12 +311,20 @@ fun BillingScreen(
 
         // Region 2C — Fixed Checkout Dock (visible when cart is not empty)
         if (state.cart.isNotEmpty()) {
-            CheckoutDock(
-                state = state,
-                onOpenDiscount = { onIntent(BillingIntent.OpenDiscount(true)) },
-                onOpenCustomer = { onIntent(BillingIntent.OpenCustomerPicker(true, forCredit = false)) },
-                onPay = { mode -> onIntent(BillingIntent.PayNow(mode)) },
-            )
+            Box(modifier = Modifier.alpha(if (isReadOnly) 0.45f else 1f)) {
+                CheckoutDock(
+                    state = state,
+                    onOpenDiscount = {
+                        if (isReadOnly) onReadOnlyBlocked(actionApplyDiscount) else onIntent(BillingIntent.OpenDiscount(true))
+                    },
+                    onOpenCustomer = {
+                        if (isReadOnly) onReadOnlyBlocked(actionSelectCustomer) else onIntent(BillingIntent.OpenCustomerPicker(true, forCredit = false))
+                    },
+                    onPay = { mode ->
+                        if (isReadOnly) onReadOnlyBlocked(actionCompleteBill) else onIntent(BillingIntent.PayNow(mode))
+                    },
+                )
+            }
         }
     }
 
@@ -397,6 +452,8 @@ private fun SmartEntryBar(
     onAddText: () -> Unit,
     onScanClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onDisabledClick: () -> Unit = {},
 ) {
     val ext = MaterialTheme.extendedColors
     val numericAmount = remember(query) { ValidationRules.isValidIntegerPrice(query) }
@@ -422,8 +479,8 @@ private fun SmartEntryBar(
         }
     }
 
-    LaunchedEffect(isFocused, query.isEmpty()) {
-        if (isFocused || query.isNotEmpty()) return@LaunchedEffect
+    LaunchedEffect(isFocused, query.isEmpty(), enabled) {
+        if (!enabled || isFocused || query.isNotEmpty()) return@LaunchedEffect
         while (true) {
             val target = modes[phraseIndex % modes.size]
             val graphemes = buildList {
@@ -457,6 +514,7 @@ private fun SmartEntryBar(
             onValueChange = onQueryChange,
             label = stringResource(DesignR.string.search_placeholder),
             shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+            enabled = enabled,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(
                 onDone = {
@@ -562,6 +620,15 @@ private fun SmartEntryBar(
                 .onFocusChanged { isFocused = it.isFocused }
                 .testTag(PosTestTags.BILLING_SEARCH_INPUT),
         )
+        if (!enabled) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(DailyPlazaRadii.xxl))
+                    .clickable(onClick = onDisabledClick),
+            )
+        }
     }
 }
 
@@ -642,6 +709,7 @@ private fun QuickAddCard(
 private fun EmptyCartState(
     onScan: () -> Unit,
     onSpeak: () -> Unit,
+    isReadOnly: Boolean = false,
     onOpenTutorials: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -704,7 +772,9 @@ private fun EmptyCartState(
                     title = stringResource(DesignR.string.action_scan),
                     subtitle = stringResource(DesignR.string.action_scan_sub),
                     onClick = onScan,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .alpha(if (isReadOnly) 0.45f else 1f),
                 )
                 EmptyActionTile(
                     icon = PosIcons.Mic,
@@ -713,7 +783,9 @@ private fun EmptyCartState(
                     title = stringResource(DesignR.string.action_speak_ai),
                     subtitle = stringResource(DesignR.string.action_speak_ai_sub),
                     onClick = onSpeak,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .alpha(if (isReadOnly) 0.45f else 1f),
                 )
             }
         }
@@ -810,6 +882,7 @@ private fun EmptyActionTile(
 private fun CartItemCard(
     item: CartItem,
     isNewest: Boolean,
+    isReadOnly: Boolean = false,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
     onRename: () -> Unit,
@@ -914,6 +987,7 @@ private fun CartItemCard(
                 }
             }
 
+            val actionAlpha = if (isReadOnly) 0.45f else 1f
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -929,6 +1003,7 @@ private fun CartItemCard(
                         border = BorderStroke(1.dp, ext.primaryBorder),
                         modifier = Modifier
                             .size(32.dp)
+                            .alpha(actionAlpha)
                             .then(if (isNewest) Modifier.spotlightTarget(PosSpotlightIds.BILLING_FIRST_ITEM_EDIT) else Modifier),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -947,6 +1022,7 @@ private fun CartItemCard(
                         border = BorderStroke(1.dp, ext.errorBorder),
                         modifier = Modifier
                             .size(32.dp)
+                            .alpha(actionAlpha)
                             .then(if (isNewest) Modifier.spotlightTarget(PosSpotlightIds.BILLING_FIRST_ITEM_DELETE) else Modifier),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -964,7 +1040,9 @@ private fun CartItemCard(
                     qty = item.qty,
                     onDecrement = onDecrement,
                     onIncrement = onIncrement,
-                    modifier = if (isNewest) Modifier.spotlightTarget(PosSpotlightIds.BILLING_FIRST_ITEM_STEPPER) else Modifier,
+                    modifier = Modifier
+                        .alpha(actionAlpha)
+                        .then(if (isNewest) Modifier.spotlightTarget(PosSpotlightIds.BILLING_FIRST_ITEM_STEPPER) else Modifier),
                 )
             }
         }

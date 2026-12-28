@@ -96,6 +96,12 @@ class BillBookViewModel @Inject constructor(
     )
     val uiState: StateFlow<BillBookUiState> = _uiState.asStateFlow()
 
+    private var isReadOnly: Boolean = false
+
+    fun setReadOnly(readOnly: Boolean) {
+        isReadOnly = readOnly
+    }
+
     private val _effects = MutableSharedFlow<BillBookEffect>(extraBufferCapacity = 4)
     val effects: SharedFlow<BillBookEffect> = _effects.asSharedFlow()
 
@@ -121,6 +127,17 @@ class BillBookViewModel @Inject constructor(
     }
 
     fun onIntent(intent: BillBookIntent) {
+        if (isReadOnly && (
+                (intent is BillBookIntent.OpenSettle && intent.bill != null) ||
+                intent is BillBookIntent.ConfirmSettle ||
+                (intent is BillBookIntent.OpenReturn && intent.bill != null) ||
+                intent is BillBookIntent.ConfirmReturn ||
+                (intent is BillBookIntent.OpenVoid && intent.bill != null) ||
+                intent is BillBookIntent.ConfirmVoid
+            )
+        ) {
+            return
+        }
         when (intent) {
             is BillBookIntent.SetFilter -> _uiState.update { it.copy(filter = intent.filter) }
             is BillBookIntent.ToggleExpand -> _uiState.update {

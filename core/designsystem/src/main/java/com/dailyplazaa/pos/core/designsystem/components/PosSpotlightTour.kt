@@ -1,6 +1,7 @@
 package com.dailyplazaa.pos.core.designsystem.components
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -101,6 +102,7 @@ import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
 
 object PosSpotlightIds {
+    const val READ_ONLY_BANNER = "read_only_banner"
     const val BILLING_SEARCH_BAR = "billing_search_bar"
     const val BILLING_EMPTY_ACTIONS = "billing_empty_actions"
     const val BILLING_VOICE_FAB = "billing_voice_fab"
@@ -187,24 +189,27 @@ object PosSpotlightIds {
     const val SHEET_SHOP_LIST = "sheet_shop_list"
 }
 
-enum class PosTutorialTourId(val prefKey: String) {
-    FULL_BILLING_JOURNEY("tour_full_billing"),
-    BLANK_SCREEN_ADD_BILL("tour_blank_screen_add"),
-    UDHAAR_AND_BILLBOOK("tour_udhaar_billbook"),
-    BILLBOOK_BASIC_JOURNEY("tour_billbook_basic"),
-    CUSTOMERS_BASIC_JOURNEY("tour_customers_basic"),
-    SHOP_BASIC_JOURNEY("tour_shop_basic"),
-    HISAAB_BASIC_JOURNEY("tour_hisaab_basic"),
-    SETTINGS_BASIC_JOURNEY("tour_settings_basic"),
-    BILLING_SHEETS_GUIDE("tour_billing_sheets"),
-    BILLBOOK_SHEETS_GUIDE("tour_billbook_sheets"),
-    CUSTOMER_SHEETS_GUIDE("tour_customer_sheets"),
-    SHOP_SHEETS_GUIDE("tour_shop_sheets"),
-    CART_MANAGEMENT_JOURNEY("tour_cart_management"),
-    OVERDUE_RECOVERY_JOURNEY("tour_overdue_recovery"),
-    SHOP_REGISTRATION_JOURNEY("tour_shop_registration"),
-    PERMISSIONS_VOICE_AI_JOURNEY("tour_permissions_voice_ai"),
-    RECEIPT_RETURN_JOURNEY("tour_receipt_return"),
+enum class PosTutorialTourId(
+    val prefKey: String,
+    @StringRes val readOnlyActionRes: Int? = null,
+) {
+    FULL_BILLING_JOURNEY("tour_full_billing", R.string.tutorial_read_only_action_billing),
+    BLANK_SCREEN_ADD_BILL("tour_blank_screen_add", R.string.tutorial_read_only_action_billing),
+    UDHAAR_AND_BILLBOOK("tour_udhaar_billbook", R.string.tutorial_read_only_action_billbook),
+    BILLBOOK_BASIC_JOURNEY("tour_billbook_basic", R.string.tutorial_read_only_action_billbook),
+    CUSTOMERS_BASIC_JOURNEY("tour_customers_basic", R.string.tutorial_read_only_action_customers),
+    SHOP_BASIC_JOURNEY("tour_shop_basic", R.string.tutorial_read_only_action_shop),
+    HISAAB_BASIC_JOURNEY("tour_hisaab_basic", R.string.tutorial_read_only_action_hisaab),
+    SETTINGS_BASIC_JOURNEY("tour_settings_basic", null),
+    BILLING_SHEETS_GUIDE("tour_billing_sheets", R.string.tutorial_read_only_action_billing),
+    BILLBOOK_SHEETS_GUIDE("tour_billbook_sheets", R.string.tutorial_read_only_action_billbook),
+    CUSTOMER_SHEETS_GUIDE("tour_customer_sheets", R.string.tutorial_read_only_action_customers),
+    SHOP_SHEETS_GUIDE("tour_shop_sheets", R.string.tutorial_read_only_action_shop),
+    CART_MANAGEMENT_JOURNEY("tour_cart_management", R.string.tutorial_read_only_action_billing),
+    OVERDUE_RECOVERY_JOURNEY("tour_overdue_recovery", R.string.tutorial_read_only_action_customers),
+    SHOP_REGISTRATION_JOURNEY("tour_shop_registration", R.string.tutorial_read_only_action_shop),
+    PERMISSIONS_VOICE_AI_JOURNEY("tour_permissions_voice_ai", R.string.tutorial_read_only_action_billing),
+    RECEIPT_RETURN_JOURNEY("tour_receipt_return", R.string.tutorial_read_only_action_billbook),
 }
 
 enum class SpotlightVisualPreview {
@@ -294,10 +299,14 @@ enum class PosSheetTourId {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-fun Modifier.spotlightTarget(key: String): Modifier = composed {
+fun Modifier.spotlightTarget(
+    key: String,
+    topInsetDp: Dp = 0.dp,
+): Modifier = composed {
     val registry = LocalSpotlightRegistry.current
     val density = LocalDensity.current
     val verticalMarginPx = with(density) { 64.dp.toPx() }
+    val topInsetPx = with(density) { topInsetDp.toPx() }
     val bringIntoViewRequester = remember(key) { BringIntoViewRequester() }
     var lastSize by remember(key) { mutableStateOf(Size.Zero) }
     DisposableEffect(registry, key, bringIntoViewRequester, verticalMarginPx) {
@@ -321,7 +330,8 @@ fun Modifier.spotlightTarget(key: String): Modifier = composed {
                 val sz = coords.size.toSize()
                 if (sz.width > 0f && sz.height > 0f) {
                     lastSize = sz
-                    registry.update(key, Rect(pos, sz))
+                    val trimmedHeight = (sz.height - topInsetPx).coerceAtLeast(1f)
+                    registry.update(key, Rect(Offset(pos.x, pos.y + topInsetPx), Size(sz.width, trimmedHeight)))
                 }
             }
         }
@@ -437,7 +447,8 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
         description = stringResource(R.string.tutorial_step_search_desc),
         tip = stringResource(R.string.tutorial_step_search_tip),
         icon = PosIcons.Search,
-        cornerRadiusDp = 18.dp,
+        cornerRadiusDp = 16.dp,
+        paddingDp = 4.dp,
     )
     val stepBlankActions = SpotlightStep(
         id = "step_blank_actions",
@@ -1290,6 +1301,9 @@ fun PosSpotlightOverlay(
         val safeTopPx = with(density) { safeTopDp.toPx() }
         val safeBottomPx = with(density) { safeBottomDp.toPx() }
         val viewportBottomPx = (screenHeightPx - safeBottomPx).coerceAtLeast(safeTopPx + 1f)
+        val cutoutTopBoundPx = with(density) { (safePadding.calculateTopPadding() + 2.dp).toPx() }
+        val cutoutBottomBoundPx = (screenHeightPx - with(density) { (safePadding.calculateBottomPadding() + 2.dp).toPx() })
+            .coerceAtLeast(cutoutTopBoundPx + 1f)
         val gapPx = with(density) { 12.dp.toPx() }
 
         // Track natural unshrunk tooltip height so the card is NEVER squeezed or clipped
@@ -1323,8 +1337,8 @@ fun PosSpotlightOverlay(
         // Clip spotlight cutouts strictly to the phone's safe viewport so every target renders 100% whole
         val clampedLeft = targetRect?.let { (it.left - padPx).coerceAtLeast(edgeInsetPx) } ?: 0f
         val clampedRight = targetRect?.let { (it.right + padPx).coerceAtMost(screenWidthPx - edgeInsetPx) } ?: 0f
-        val clampedTop = targetRect?.let { (it.top - padPx).coerceIn(safeTopPx, viewportBottomPx) } ?: 0f
-        val clampedBottom = targetRect?.let { (it.bottom + padPx).coerceIn(clampedTop, viewportBottomPx) } ?: 0f
+        val clampedTop = targetRect?.let { (it.top - padPx).coerceIn(cutoutTopBoundPx, cutoutBottomBoundPx) } ?: 0f
+        val clampedBottom = targetRect?.let { (it.bottom + padPx).coerceIn(clampedTop, cutoutBottomBoundPx) } ?: 0f
 
         val animLeft by animateFloatAsState(
             targetValue = clampedLeft,
@@ -1382,8 +1396,8 @@ fun PosSpotlightOverlay(
             extraRects.forEach { rect ->
                 val eLeft = (rect.left - padPx).coerceAtLeast(edgeInsetPx)
                 val eRight = (rect.right + padPx).coerceAtMost(screenWidthPx - edgeInsetPx)
-                val eTop = (rect.top - padPx).coerceIn(safeTopPx, viewportBottomPx)
-                val eBottom = (rect.bottom + padPx).coerceIn(eTop, viewportBottomPx)
+                val eTop = (rect.top - padPx).coerceIn(cutoutTopBoundPx, cutoutBottomBoundPx)
+                val eBottom = (rect.bottom + padPx).coerceIn(eTop, cutoutBottomBoundPx)
                 val eWidth = (eRight - eLeft).coerceAtLeast(0f)
                 val eHeight = (eBottom - eTop).coerceAtLeast(0f)
                 if (eWidth > 1f && eHeight > 1f) {

@@ -140,6 +140,7 @@ fun PosSearchTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     shape: Shape = RoundedCornerShape(DailyPlazaRadii.xl),
     compactHeight: Dp? = null,
+    enabled: Boolean = true,
 ) {
     val ext = MaterialTheme.extendedColors
     if (compactHeight != null) {
@@ -173,7 +174,7 @@ fun PosSearchTextField(
                 null
             },
             isError = false,
-            enabled = true,
+            enabled = enabled,
             textStyle = MaterialTheme.typography.bodyMedium,
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
@@ -186,6 +187,7 @@ fun PosSearchTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        enabled = enabled,
         label = labelContent ?: {
             Text(
                 text = label,

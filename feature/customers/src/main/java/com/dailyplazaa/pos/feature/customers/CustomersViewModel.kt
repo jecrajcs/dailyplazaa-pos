@@ -156,6 +156,12 @@ class CustomersViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(CustomersUiState())
     val uiState: StateFlow<CustomersUiState> = _uiState.asStateFlow()
 
+    private var isReadOnly: Boolean = false
+
+    fun setReadOnly(readOnly: Boolean) {
+        isReadOnly = readOnly
+    }
+
     private val _effects = MutableSharedFlow<CustomersEffect>(extraBufferCapacity = 4)
     val effects: SharedFlow<CustomersEffect> = _effects.asSharedFlow()
 
@@ -215,6 +221,19 @@ class CustomersViewModel @Inject constructor(
     }
 
     fun onIntent(intent: CustomersIntent) {
+        if (isReadOnly && (
+                intent is CustomersIntent.OpenEditor ||
+                intent is CustomersIntent.AddCustomer ||
+                intent is CustomersIntent.UpdateCustomer ||
+                (intent is CustomersIntent.OpenSettle && intent.bill != null) ||
+                intent is CustomersIntent.ConfirmSettle ||
+                (intent is CustomersIntent.OpenOtpVerify && intent.customerId != null) ||
+                intent is CustomersIntent.SendVerificationOtp ||
+                intent is CustomersIntent.VerifyOtp
+            )
+        ) {
+            return
+        }
         when (intent) {
             is CustomersIntent.SetFilter -> _uiState.update { it.copy(filter = intent.filter) }
             is CustomersIntent.SetSearch -> _uiState.update { it.copy(searchQuery = intent.query) }

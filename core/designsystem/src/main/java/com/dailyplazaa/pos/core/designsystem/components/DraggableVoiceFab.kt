@@ -66,6 +66,7 @@ fun DraggableVoiceFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isListening: Boolean = false,
+    constrainToContainer: Boolean = false,
 ) {
     val ext = MaterialTheme.extendedColors
     val density = LocalDensity.current
@@ -75,7 +76,11 @@ fun DraggableVoiceFab(
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
 
     val defaultBottomOffsetDp by animateDpAsState(
-        targetValue = if (checkoutDockVisible) 204.dp else 68.dp,
+        targetValue = if (constrainToContainer) {
+            if (checkoutDockVisible) 144.dp else 14.dp
+        } else {
+            if (checkoutDockVisible) 204.dp else 68.dp
+        },
         label = "voiceFabBottomOffset",
     )
 
@@ -104,17 +109,27 @@ fun DraggableVoiceFab(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .zIndex(Float.MAX_VALUE),
+            .zIndex(100f),
     ) {
         val maxWidthPx = with(density) { maxWidth.toPx() }
         val maxHeightPx = with(density) { maxHeight.toPx() }
-        val minXPx = with(density) { safePadding.calculateLeftPadding(LayoutDirection.Ltr).toPx() }
-        val maxXPx = (maxWidthPx - fabSizePx - with(density) { safePadding.calculateRightPadding(LayoutDirection.Ltr).toPx() }).coerceAtLeast(minXPx)
-        val minYPx = with(density) { safePadding.calculateTopPadding().toPx() }
-        val maxYPx = (maxHeightPx - fabSizePx - with(density) { safePadding.calculateBottomPadding().toPx() }).coerceAtLeast(minYPx)
+        val edgePadPx = with(density) { 8.dp.toPx() }
+        val minXPx = if (constrainToContainer) edgePadPx else with(density) { safePadding.calculateLeftPadding(LayoutDirection.Ltr).toPx() }
+        val maxXPx = if (constrainToContainer) {
+            (maxWidthPx - fabSizePx - edgePadPx).coerceAtLeast(minXPx)
+        } else {
+            (maxWidthPx - fabSizePx - with(density) { safePadding.calculateRightPadding(LayoutDirection.Ltr).toPx() }).coerceAtLeast(minXPx)
+        }
+        val minYPx = if (constrainToContainer) edgePadPx else with(density) { safePadding.calculateTopPadding().toPx() }
+        val maxYPx = if (constrainToContainer) {
+            (maxHeightPx - fabSizePx - edgePadPx).coerceAtLeast(minYPx)
+        } else {
+            (maxHeightPx - fabSizePx - with(density) { safePadding.calculateBottomPadding().toPx() }).coerceAtLeast(minYPx)
+        }
 
-        val defaultX = (maxXPx - with(density) { 14.dp.toPx() }).coerceIn(minXPx, maxXPx)
-        val defaultY = (maxHeightPx - fabSizePx - with(density) { defaultBottomOffsetDp.toPx() } - with(density) { safePadding.calculateBottomPadding().toPx() })
+        val defaultX = (maxXPx - with(density) { if (constrainToContainer) 6.dp.toPx() else 14.dp.toPx() }).coerceIn(minXPx, maxXPx)
+        val bottomInsetPx = if (constrainToContainer) 0f else with(density) { safePadding.calculateBottomPadding().toPx() }
+        val defaultY = (maxHeightPx - fabSizePx - with(density) { defaultBottomOffsetDp.toPx() } - bottomInsetPx)
             .coerceIn(minYPx, maxYPx)
 
         val resolvedX = if (hasUserDragged) userOffsetX.coerceIn(minXPx, maxXPx) else defaultX

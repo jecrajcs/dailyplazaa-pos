@@ -4,10 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -21,18 +23,17 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -45,7 +46,6 @@ import com.dailyplazaa.pos.core.designsystem.R
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopShopAppBar(
     shopName: String,
@@ -56,6 +56,9 @@ fun TopShopAppBar(
     onOpenLedger: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenTutorials: (() -> Unit)? = null,
+    includeStatusBarInsets: Boolean = true,
+    isShopRegisterLocked: Boolean = false,
+    bottomContent: (@Composable () -> Unit)? = null,
 ) {
     val ext = MaterialTheme.extendedColors
     val defaultName = stringResource(R.string.default_shop_name)
@@ -66,14 +69,22 @@ fun TopShopAppBar(
         "D"
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        TopAppBar(
-            windowInsets = TopAppBarDefaults.windowInsets,
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-            ),
-            navigationIcon = {
-                IconButton(
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .then(if (includeStatusBarInsets) Modifier.statusBarsPadding() else Modifier),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    top = 6.dp,
+                    bottom = if (bottomContent != null) 0.dp else 6.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
                     onClick = onOpenShopProfile,
                     modifier = Modifier
                         .padding(start = 6.dp)
@@ -94,16 +105,18 @@ fun TopShopAppBar(
                             fontWeight = FontWeight.ExtraBold,
                         )
                     }
-                }
-            },
-            title = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 44.dp)
-                        .clickable(onClick = onOpenShopProfile)
-                        .padding(end = 4.dp)
-                        .testTag(PosTestTags.TOP_BAR_TITLE),
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 4.dp, end = 10.dp)
+                    .defaultMinSize(minHeight = 44.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onOpenShopProfile,
+                    )
+                    .testTag(PosTestTags.TOP_BAR_TITLE),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Row(
@@ -153,13 +166,12 @@ fun TopShopAppBar(
                             color = ext.warning,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.alpha(if (isShopRegisterLocked) 0.45f else 1f),
                         )
                     }
-                }
-            },
-            actions = {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(end = 10.dp),
                 ) {
@@ -233,7 +245,11 @@ fun TopShopAppBar(
                     }
 
                     // Action 2: Shop button
-                    Box(modifier = Modifier.testTag(PosTestTags.TOP_BAR_SHOP)) {
+                    Box(
+                        modifier = Modifier
+                            .alpha(if (isShopRegisterLocked && !isRegistered) 0.45f else 1f)
+                            .testTag(PosTestTags.TOP_BAR_SHOP),
+                    ) {
                         Surface(
                             onClick = onOpenShopProfile,
                             shape = RoundedCornerShape(DailyPlazaRadii.xl),
@@ -265,9 +281,11 @@ fun TopShopAppBar(
                             )
                         }
                     }
-                }
-            },
-        )
+            }
+        }
+        if (bottomContent != null) {
+            bottomContent()
+        }
         HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
 }

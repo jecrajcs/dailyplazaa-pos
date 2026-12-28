@@ -77,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -131,8 +132,14 @@ fun ShopProfileScreen(
     onRequestLocation: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenTutorials: (() -> Unit)? = null,
+    includeStatusBarInsets: Boolean = true,
+    isReadOnly: Boolean = false,
+    onReadOnlyBlocked: (String) -> Unit = {},
 ) {
     val ext = MaterialTheme.extendedColors
+    val actionEditShop = stringResource(DesignR.string.read_only_action_edit_shop)
+    val actionSaveCatalog = stringResource(DesignR.string.read_only_action_save_catalog)
+    val actionSavePurchaseRates = stringResource(DesignR.string.read_only_action_save_purchase_rates)
     val showForm = !state.shop.isRegistered || state.editingProfile
     var introDismissed by remember(state.shop.isRegistered) { mutableStateOf(state.shop.isRegistered) }
     var isIntroLastPage by remember(state.shop.isRegistered) { mutableStateOf(false) }
@@ -144,7 +151,7 @@ fun ShopProfileScreen(
             .testTag(PosTestTags.SHOP_SCREEN),
     ) {
         TopAppBar(
-            windowInsets = TopAppBarDefaults.windowInsets,
+            windowInsets = if (includeStatusBarInsets) TopAppBarDefaults.windowInsets else WindowInsets(0, 0, 0, 0),
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.surface,
                 scrolledContainerColor = MaterialTheme.colorScheme.surface,
@@ -222,12 +229,13 @@ fun ShopProfileScreen(
                             }
                         }
                         Surface(
-                            onClick = { onIntent(ShopIntent.SetEditingProfile(true)) },
+                            onClick = { if (isReadOnly) onReadOnlyBlocked(actionEditShop) else onIntent(ShopIntent.SetEditingProfile(true)) },
                             shape = RoundedCornerShape(DailyPlazaRadii.xl),
                             color = MaterialTheme.colorScheme.primaryContainer,
                             border = BorderStroke(1.dp, ext.primaryBorder),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 44.dp)
+                                .alpha(if (isReadOnly) 0.45f else 1f)
                                 .spotlightTarget(PosSpotlightIds.SHOP_EDIT_OR_SAVE)
                                 .testTag(PosTestTags.SHOP_EDIT_BTN),
                         ) {
@@ -314,14 +322,15 @@ fun ShopProfileScreen(
             ShopFormBody(
                 state = state,
                 onIntent = onIntent,
-                onPickPhoto = onPickPhoto,
-                onRequestLocation = onRequestLocation,
+                onPickPhoto = { if (isReadOnly) onReadOnlyBlocked(actionEditShop) else onPickPhoto() },
+                onRequestLocation = { if (isReadOnly) onReadOnlyBlocked(actionEditShop) else onRequestLocation() },
             )
         } else {
             ShopDashboardBody(
                 state = state,
                 onIntent = onIntent,
-                onPickPhoto = onPickPhoto,
+                isReadOnly = isReadOnly,
+                onPickPhoto = { if (isReadOnly) onReadOnlyBlocked(actionEditShop) else onPickPhoto() },
             )
         }
     }
@@ -329,7 +338,8 @@ fun ShopProfileScreen(
     if (state.showCatalogSheet) {
         CatalogUpdateSheet(
             state = state,
-            onSaveItem = { onIntent(ShopIntent.UpsertCatalogItem(it)) },
+            isReadOnly = isReadOnly,
+            onSaveItem = { if (isReadOnly) onReadOnlyBlocked(actionSaveCatalog) else onIntent(ShopIntent.UpsertCatalogItem(it)) },
             onDismiss = { onIntent(ShopIntent.OpenCatalogSheet(false)) },
         )
     }
@@ -337,7 +347,8 @@ fun ShopProfileScreen(
     if (state.showPurchasePriceSheet) {
         PurchasePriceSheet(
             catalog = state.catalog,
-            onSave = { onIntent(ShopIntent.SavePurchaseRates(it)) },
+            isReadOnly = isReadOnly,
+            onSave = { if (isReadOnly) onReadOnlyBlocked(actionSavePurchaseRates) else onIntent(ShopIntent.SavePurchaseRates(it)) },
             onDismiss = { onIntent(ShopIntent.OpenPurchasePriceSheet(false)) },
         )
     }
@@ -355,6 +366,7 @@ fun ShopProfileScreen(
 private fun ShopDashboardBody(
     state: ShopUiState,
     onIntent: (ShopIntent) -> Unit,
+    isReadOnly: Boolean = false,
     onPickPhoto: () -> Unit,
 ) {
     val ext = MaterialTheme.extendedColors
@@ -624,7 +636,8 @@ private fun ShopDashboardBody(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(10.dp)
-                                .defaultMinSize(minHeight = 44.dp),
+                                .defaultMinSize(minHeight = 44.dp)
+                                .alpha(if (isReadOnly) 0.45f else 1f),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -2594,6 +2607,7 @@ private fun CostTile(
 @Composable
 private fun CatalogUpdateSheet(
     state: ShopUiState,
+    isReadOnly: Boolean = false,
     onSaveItem: (CatalogItem) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -2913,7 +2927,8 @@ private fun CatalogUpdateSheet(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(48.dp)
+                            .alpha(if (isReadOnly) 0.45f else 1f),
                     ) {
                         Text(
                             text = stringResource(DesignR.string.catalog_form_save_cta),
@@ -3305,6 +3320,7 @@ private fun CatalogUpdateSheet(
 @Composable
 private fun PurchasePriceSheet(
     catalog: List<CatalogItem>,
+    isReadOnly: Boolean = false,
     onSave: (Map<String, Int>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -3533,7 +3549,8 @@ private fun PurchasePriceSheet(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .height(48.dp)
+                    .alpha(if (isReadOnly) 0.45f else 1f),
             ) {
                 Text(
                     text = stringResource(DesignR.string.purchase_rates_save_cta),

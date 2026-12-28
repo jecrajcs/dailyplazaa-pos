@@ -42,7 +42,7 @@ class FirebaseCrashlyticsAdapter @Inject constructor(
 
     override fun setEnabled(enabled: Boolean) {
         userOptIn = enabled
-        val active = !BuildConfig.DEBUG && enabled
+        val active = enabled
         runCatching { crashlytics?.isCrashlyticsCollectionEnabled = active }
     }
 
@@ -52,7 +52,7 @@ class FirebaseCrashlyticsAdapter @Inject constructor(
     }
 
     override fun recordNonFatal(throwable: Throwable, context: Map<String, String>) {
-        if (BuildConfig.DEBUG || !userOptIn) return
+        if (!userOptIn) return
         val instance = crashlytics ?: return
         context.forEach { (key, value) ->
             if (ALLOWED_CUSTOM_KEYS.contains(key)) {
@@ -63,7 +63,7 @@ class FirebaseCrashlyticsAdapter @Inject constructor(
     }
 
     override fun log(message: String) {
-        if (BuildConfig.DEBUG || !userOptIn) return
+        if (!userOptIn) return
         runCatching { crashlytics?.log(message.take(200)) }
     }
 
@@ -202,6 +202,11 @@ class FirebaseRemoteConfigAdapter @Inject constructor(
             ?.takeIf { it >= 0L }
             ?: 5L
 
+    @Volatile
+    private var lastFetchOk: Boolean = false
+
+    override fun lastFetchSucceeded(): Boolean = lastFetchOk
+
     override suspend fun fetchAndActivate(): Boolean {
         val instance = remoteConfig ?: run {
             if (BuildConfig.DEBUG) {
@@ -220,18 +225,21 @@ class FirebaseRemoteConfigAdapter @Inject constructor(
                                     "forceLocked=${isAppForceLocked()} anchor=${expiryAnchorEpochDay()} warnDays=${expiryWarningWindowDays()}",
                             )
                         }
+                        lastFetchOk = true
                         if (cont.isActive) cont.resume(updated)
                     }
                     .addOnFailureListener { err ->
                         if (BuildConfig.DEBUG) {
                             Log.w("StartupGate", "fetchAndActivate failed: ${err.javaClass.simpleName}: ${err.message}")
                         }
+                        lastFetchOk = false
                         if (cont.isActive) cont.resume(false)
                     }
             }.onFailure { err ->
                 if (BuildConfig.DEBUG) {
                     Log.w("StartupGate", "fetchAndActivate threw: ${err.javaClass.simpleName}: ${err.message}")
                 }
+                lastFetchOk = false
                 if (cont.isActive) cont.resume(false)
             }
         }

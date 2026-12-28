@@ -7,9 +7,16 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.LaunchedEffect
@@ -29,7 +36,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -217,24 +227,7 @@ fun StartupGateHost(
             isWarning = false,
             onPrimaryClick = { openPlayStoreForUpdate(context) },
         )
-        is StartupGateState.Expired -> {
-            val expiredLabel = if (state.isYesterday) {
-                stringResource(DesignR.string.gate_expired_yesterday_word)
-            } else {
-                state.expiryDateFormatted
-            }
-            StartupGateBlockScreen(
-                title = stringResource(DesignR.string.gate_expired_title),
-                message = stringResource(
-                    if (state.isYesterday) DesignR.string.gate_expired_yesterday_desc else DesignR.string.gate_expired_desc,
-                    expiredLabel,
-                ),
-                primaryLabel = stringResource(DesignR.string.gate_update_now_cta),
-                isWarning = false,
-                highlightText = expiredLabel,
-                onPrimaryClick = { openPlayStoreForUpdate(context) },
-            )
-        }
+        is StartupGateState.Expired -> content()
         is StartupGateState.ExpiringSoon -> StartupGateBlockScreen(
             title = if (state.daysRemaining == 0L) {
                 stringResource(DesignR.string.gate_expiring_today_title)
@@ -321,5 +314,80 @@ fun StartupCheckingLoaderScreen() {
                     .background(MaterialTheme.colorScheme.primary),
             )
         }
+    }
+}
+
+
+@Composable
+fun ReadOnlyModeBanner(
+    onUpdateClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color(0xFFFFFBEB))
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = contentModifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Lock,
+                contentDescription = null,
+                tint = Color(0xFFB45309),
+                modifier = Modifier.size(18.dp),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .animateContentSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { expanded = !expanded },
+            ) {
+                Text(
+                    text = stringResource(DesignR.string.read_only_banner_title),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color(0xFF92400E),
+                    maxLines = if (expanded) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(DesignR.string.read_only_banner_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF92400E),
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Button(
+                onClick = onUpdateClick,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFD97706),
+                    contentColor = Color.White,
+                ),
+            ) {
+                Text(
+                    text = stringResource(DesignR.string.read_only_update_cta),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color(0xFFF59E0B)),
+        )
     }
 }
