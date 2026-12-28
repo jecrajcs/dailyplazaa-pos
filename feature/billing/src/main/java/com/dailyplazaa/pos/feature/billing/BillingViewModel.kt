@@ -24,7 +24,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -113,7 +115,7 @@ class BillingViewModel @Inject constructor(
                     )
                 }
                 Triple(catalog, customers, statsMap)
-            }.collect { (catalog, customers, statsMap) ->
+            }.flowOn(Dispatchers.Default).collect { (catalog, customers, statsMap) ->
                 val blockedIds = statsMap.filterValues { it.isCreditBlocked }.keys
                 val pendingId = pendingRestoredCustomerId
                 val matchedPending = if (pendingId != null) {

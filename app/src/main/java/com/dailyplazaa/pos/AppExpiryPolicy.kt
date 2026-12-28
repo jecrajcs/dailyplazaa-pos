@@ -2,9 +2,12 @@ package com.dailyplazaa.pos
 
 import android.content.Context
 import android.util.Log
+import com.dailyplazaa.pos.core.domain.config.AppConfig
+import com.dailyplazaa.pos.core.domain.config.AppConfigEvaluator
+import com.dailyplazaa.pos.core.domain.config.LifecycleDecision
+import com.dailyplazaa.pos.core.domain.config.LifecyclePersistedState
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 sealed interface StartupGateState {
@@ -26,81 +29,77 @@ sealed interface StartupGateState {
 }
 
 /**
- * Date-to-date monthly expiry policy (handles 28/29-day February, 30-day, and 31-day months).
- * Example: Jan 31 -> Feb 28/29, Mar 15 -> Apr 15, Aug 24 -> Sep 24.
+ * Evaluates app startup lifecycle using the unified [AppConfig] contract:
+ * - Per-version expiry & force-update policies
+ * - 30-day rolling default for unlisted versions
+ * - Monotonic high-water mark (`max_seen_epoch_day`) to prevent clock-rollback bypass
  */
 object AppExpiryPolicy {
     private const val PREFS_NAME = "dailyplazaa_startup_gate_prefs"
     private const val KEY_ANCHOR_EPOCH_DAY = "anchor_epoch_day"
     private const val KEY_EXPIRY_EPOCH_DAY = "expiry_epoch_day"
     private const val KEY_LAST_VERSION_CODE = "last_seen_version_code"
-    const val DEFAULT_WARNING_WINDOW_DAYS = 5L
+    private const val KEY_MAX_SEEN_EPOCH_DAY = "max_seen_epoch_day"
 
     const val OFFLINE_TIMEOUT_MS = 2000L
 
     fun evaluate(
         context: Context,
         currentVersionCode: Int,
-        minSupportedVersionCode: Long,
-        isForceLocked: Boolean,
-        remoteAnchorEpochDay: Long,
-        warningWindowDays: Long = DEFAULT_WARNING_WINDOW_DAYS,
+        appConfig: AppConfig,
+        legacyRemoteAnchorEpochDay: Long = 0L,
         today: LocalDate = LocalDate.now(),
     ): StartupGateState {
-        if (isForceLocked || minSupportedVersionCode > currentVersionCode.toLong()) {
-            return StartupGateState.ForceUpdate(
-                minVersionCode = minSupportedVersionCode,
-                currentVersionCode = currentVersionCode,
-                isForceLocked = isForceLocked,
-            )
-        }
-
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val savedVersion = prefs.getInt(KEY_LAST_VERSION_CODE, -1)
-        val savedAnchor = prefs.getLong(KEY_ANCHOR_EPOCH_DAY, -1L)
-        val savedExpiry = prefs.getLong(KEY_EXPIRY_EPOCH_DAY, -1L)
+        val persisted = LifecyclePersistedState(
+            lastSeenVersionCode = prefs.getInt(KEY_LAST_VERSION_CODE, -1),
+            anchorEpochDay = prefs.getLong(KEY_ANCHOR_EPOCH_DAY, -1L),
+            expiryEpochDay = prefs.getLong(KEY_EXPIRY_EPOCH_DAY, -1L),
+            maxSeenEpochDay = prefs.getLong(KEY_MAX_SEEN_EPOCH_DAY, -1L),
+        )
 
-        // Reset monthly anchor when a newer remote anchor or newer app version arrives
-        val effectiveAnchorDay: Long = when {
-            remoteAnchorEpochDay > 0L && remoteAnchorEpochDay != savedAnchor -> remoteAnchorEpochDay
-            savedVersion != currentVersionCode || savedExpiry <= 0L -> today.toEpochDay()
-            else -> savedAnchor.takeIf { it > 0L } ?: today.toEpochDay()
-        }
+        val evaluation = AppConfigEvaluator.evaluateLifecycle(
+            config = appConfig,
+            currentVersionCode = currentVersionCode,
+            deviceTodayEpochDay = today.toEpochDay(),
+            persisted = persisted,
+            legacyRemoteAnchorEpochDay = legacyRemoteAnchorEpochDay,
+        )
 
-        val anchorDate = LocalDate.ofEpochDay(effectiveAnchorDay)
-        val expiryDate = anchorDate.plusMonths(1)
-
-        if (
-            savedVersion != currentVersionCode ||
-            savedAnchor != effectiveAnchorDay ||
-            savedExpiry != expiryDate.toEpochDay()
-        ) {
+        val updated = evaluation.updatedState
+        if (updated != persisted) {
             prefs.edit()
-                .putInt(KEY_LAST_VERSION_CODE, currentVersionCode)
-                .putLong(KEY_ANCHOR_EPOCH_DAY, effectiveAnchorDay)
-                .putLong(KEY_EXPIRY_EPOCH_DAY, expiryDate.toEpochDay())
+                .putInt(KEY_LAST_VERSION_CODE, updated.lastSeenVersionCode)
+                .putLong(KEY_ANCHOR_EPOCH_DAY, updated.anchorEpochDay)
+                .putLong(KEY_EXPIRY_EPOCH_DAY, updated.expiryEpochDay)
+                .putLong(KEY_MAX_SEEN_EPOCH_DAY, updated.maxSeenEpochDay)
                 .apply()
         }
 
-        val formattedDate = formatDate(expiryDate, context)
-        val daysRemaining = ChronoUnit.DAYS.between(today, expiryDate)
-        val effectiveWarningDays = warningWindowDays.coerceAtLeast(0L)
+        val effectiveToday = LocalDate.ofEpochDay(evaluation.effectiveTodayEpochDay)
+        val expiryDate = updated.expiryEpochDay.takeIf { it > 0L }?.let { LocalDate.ofEpochDay(it) }
         Log.d(
             "StartupGate",
-            "version=$currentVersionCode minSupported=$minSupportedVersionCode forceLocked=$isForceLocked " +
-                "anchor=$anchorDate expiry=$expiryDate daysRemaining=$daysRemaining warnDays=$effectiveWarningDays",
+            "version=$currentVersionCode minSupported=${appConfig.lifecycle.minSupportedVersionCode} " +
+                "forceLocked=${appConfig.lifecycle.forceLockAll} effectiveToday=$effectiveToday " +
+                "expiry=$expiryDate decision=${evaluation.decision}",
         )
 
-        return when {
-            daysRemaining < 0L -> StartupGateState.Expired(
-                expiryDateFormatted = formattedDate,
-                isYesterday = daysRemaining == -1L,
+        return when (val decision = evaluation.decision) {
+            LifecycleDecision.Allowed -> StartupGateState.Allowed
+            is LifecycleDecision.ForceUpdate -> StartupGateState.ForceUpdate(
+                minVersionCode = decision.minVersionCode,
+                currentVersionCode = decision.currentVersionCode,
+                isForceLocked = decision.isForceLocked,
             )
-            daysRemaining <= effectiveWarningDays -> StartupGateState.ExpiringSoon(
-                daysRemaining = daysRemaining,
-                expiryDateFormatted = formattedDate,
+            is LifecycleDecision.ExpiringSoon -> StartupGateState.ExpiringSoon(
+                daysRemaining = decision.daysRemaining,
+                expiryDateFormatted = formatDate(LocalDate.ofEpochDay(decision.expiryEpochDay), context),
             )
-            else -> StartupGateState.Allowed
+            is LifecycleDecision.Expired -> StartupGateState.Expired(
+                expiryDateFormatted = formatDate(LocalDate.ofEpochDay(decision.expiryEpochDay), context),
+                isYesterday = decision.isYesterday,
+            )
         }
     }
 

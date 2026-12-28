@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import com.dailyplazaa.pos.core.database.entity.AppSettingEntity
 import com.dailyplazaa.pos.core.database.entity.BillEntity
 import com.dailyplazaa.pos.core.database.entity.BillItemEntity
@@ -47,8 +48,14 @@ interface ShopDao {
     @Query("SELECT * FROM shops LIMIT 1")
     suspend fun getShop(): ShopEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(shop: ShopEntity)
+    @Query("SELECT EXISTS(SELECT 1 FROM shops WHERE shop_id = :shopId)")
+    suspend fun exists(shopId: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(shop: ShopEntity)
+
+    @Update
+    suspend fun update(shop: ShopEntity)
 
     @Query("DELETE FROM shops")
     suspend fun deleteAll()
@@ -65,11 +72,14 @@ interface CatalogDao {
     @Query("SELECT * FROM catalog_items WHERE barcode = :barcode LIMIT 1")
     suspend fun findByBarcode(barcode: String): CatalogItemEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(item: CatalogItemEntity)
+    @Query("SELECT EXISTS(SELECT 1 FROM catalog_items WHERE item_id = :itemId)")
+    suspend fun exists(itemId: String): Boolean
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertAll(items: List<CatalogItemEntity>)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(item: CatalogItemEntity)
+
+    @Update
+    suspend fun update(item: CatalogItemEntity)
 
     @Query("UPDATE catalog_items SET buy_rate = :buyRate WHERE item_id = :itemId")
     suspend fun updatePurchaseRate(itemId: String, buyRate: Int)
@@ -86,11 +96,14 @@ interface CustomerDao {
     @Query("SELECT * FROM customers ORDER BY created_at DESC")
     fun observeAll(): Flow<List<CustomerEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(customer: CustomerEntity)
+    @Query("SELECT EXISTS(SELECT 1 FROM customers WHERE customer_id = :customerId)")
+    suspend fun exists(customerId: String): Boolean
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertAll(customers: List<CustomerEntity>)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(customer: CustomerEntity)
+
+    @Update
+    suspend fun update(customer: CustomerEntity)
 
     @Query("UPDATE customers SET last_visit_at = :timestamp WHERE customer_id = :customerId")
     suspend fun updateLastVisit(customerId: String, timestamp: Long)
@@ -116,10 +129,10 @@ interface BillDao {
     @Query("SELECT COALESCE(MAX(bill_no), 1000) + 1 FROM bills")
     suspend fun nextBillNumber(): Int
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertBill(bill: BillEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertBillItems(items: List<BillItemEntity>)
 
     @Query("UPDATE bills SET status = 'CANCELLED' WHERE bill_id = :billId")
@@ -199,10 +212,10 @@ interface BillDao {
 
 @Dao
 interface PaymentLedgerDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(payments: List<PaymentTransactionEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(payment: PaymentTransactionEntity)
 
     @Query(
@@ -259,7 +272,7 @@ interface ReminderDao {
     @Query("SELECT * FROM reminder_logs")
     fun observeAll(): Flow<List<ReminderLogEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(log: ReminderLogEntity)
 
     @Query("SELECT COUNT(*) FROM reminder_logs WHERE customer_id = :customerId")
@@ -277,7 +290,7 @@ interface ReminderDao {
 
 @Dao
 interface BillReturnDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(billReturn: BillReturnEntity)
 
     @Query("DELETE FROM bill_returns")
@@ -295,8 +308,14 @@ interface AppSettingsDao {
     @Query("SELECT setting_value FROM app_settings WHERE setting_key = :key LIMIT 1")
     suspend fun getValue(key: String): String?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(setting: AppSettingEntity)
+    @Query("SELECT EXISTS(SELECT 1 FROM app_settings WHERE setting_key = :key)")
+    suspend fun exists(key: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(setting: AppSettingEntity)
+
+    @Update
+    suspend fun update(setting: AppSettingEntity)
 
     @Query("DELETE FROM app_settings WHERE setting_key = :key")
     suspend fun deleteByKey(key: String)

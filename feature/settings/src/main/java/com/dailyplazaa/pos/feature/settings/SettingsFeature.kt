@@ -78,8 +78,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -95,6 +101,7 @@ sealed interface SettingsEffect {
     data class LanguageChanged(val languageCode: String) : SettingsEffect
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: PosRepositoryPort,
@@ -110,16 +117,40 @@ class SettingsViewModel @Inject constructor(
     private val _effects = MutableSharedFlow<SettingsEffect>(extraBufferCapacity = 4)
     val effects: SharedFlow<SettingsEffect> = _effects.asSharedFlow()
 
+    private val _debugSummaryActive = MutableStateFlow(false)
+
+    fun setDebugSummaryActive(active: Boolean) {
+        _debugSummaryActive.value = active
+    }
+
     init {
         viewModelScope.launch {
-            combine(
-                repository.observeSettings(),
-                repository.observeFinancialSummary(System.currentTimeMillis()),
-                repository.observeTableRowCounts(),
-            ) { settings, summary, counts ->
-                crashReporter.setEnabled(settings.crashDiagnosticsEnabled)
-                SettingsUiState(settings, summary, counts)
-            }.collect { _uiState.value = it }
+            repository.observeSettings()
+                .flowOn(Dispatchers.Default)
+                .collect { settings ->
+                    crashReporter.setEnabled(settings.crashDiagnosticsEnabled)
+                    _uiState.update { it.copy(settings = settings) }
+                }
+        }
+
+        if (BuildConfig.DEBUG) {
+            viewModelScope.launch {
+                _debugSummaryActive
+                    .flatMapLatest { active ->
+                        if (!active) {
+                            emptyFlow()
+                        } else {
+                            combine(
+                                repository.observeFinancialSummary(System.currentTimeMillis()),
+                                repository.observeTableRowCounts(),
+                            ) { summary, counts -> summary to counts }
+                        }
+                    }
+                    .flowOn(Dispatchers.Default)
+                    .collect { (summary, counts) ->
+                        _uiState.update { it.copy(summary = summary, counts = counts) }
+                    }
+            }
         }
     }
 

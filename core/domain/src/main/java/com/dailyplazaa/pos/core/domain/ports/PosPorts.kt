@@ -1,5 +1,8 @@
 package com.dailyplazaa.pos.core.domain.ports
 
+import com.dailyplazaa.pos.core.domain.config.AppConfig
+import com.dailyplazaa.pos.core.domain.config.AppConfigEvaluator
+
 import com.dailyplazaa.pos.core.domain.model.AppSettingsState
 import com.dailyplazaa.pos.core.domain.model.Bill
 import com.dailyplazaa.pos.core.domain.model.BillItem
@@ -100,6 +103,12 @@ interface RemoteConfigPort {
     fun isAppForceLocked(): Boolean = false
     fun expiryAnchorEpochDay(): Long = 0L
     fun expiryWarningWindowDays(): Long = 5L
+    fun appConfig(): AppConfig = AppConfig.DEFAULT
+    fun isFeatureEnabled(
+        featureKey: String,
+        versionCode: Int,
+        defaultValue: Boolean = false,
+    ): Boolean = AppConfigEvaluator.isFeatureEnabled(appConfig(), featureKey, versionCode, defaultValue)
     suspend fun fetchAndActivate(): Boolean
     fun lastFetchSucceeded(): Boolean = true
 }

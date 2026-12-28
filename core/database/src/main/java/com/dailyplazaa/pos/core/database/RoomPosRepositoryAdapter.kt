@@ -30,10 +30,16 @@ import com.dailyplazaa.pos.core.domain.model.TableRowCounts
 import com.dailyplazaa.pos.core.domain.model.TopSellingItem
 import com.dailyplazaa.pos.core.domain.model.UncataloguedSoldItem
 import com.dailyplazaa.pos.core.domain.ports.PosRepositoryPort
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -52,50 +58,113 @@ class RoomPosRepositoryAdapter @Inject constructor(
     private val returnDao = db.billReturnDao()
     private val settingsDao = db.appSettingsDao()
 
-    override fun observeShop(): Flow<Shop> = shopDao.observeShop().map { entity ->
-        entity?.toDomain() ?: Shop()
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val sharedSharing = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L)
+
+    private val shopFlow: Flow<Shop> = shopDao.observeShop()
+        .map { entity -> entity?.toDomain() ?: Shop() }
+        .distinctUntilChanged()
+        .shareIn(repoScope, sharedSharing, replay = 1)
+
+    private val catalogFlow: Flow<List<CatalogItem>> = catalogDao.observeAll()
+        .map { list -> list.map { it.toDomain() } }
+        .distinctUntilChanged()
+        .shareIn(repoScope, sharedSharing, replay = 1)
+
+    private val customersFlow: Flow<List<Customer>> = customerDao.observeAll()
+        .map { list -> list.map { it.toDomain() } }
+        .distinctUntilChanged()
+        .shareIn(repoScope, sharedSharing, replay = 1)
+
+    private val billsFlow: Flow<List<Bill>> = combine(
+        billDao.observeAllBills(),
+        billDao.observeAllBillItems(),
+        customersFlow,
+        reminderDao.observeAll(),
+    ) { bills, items, customers, reminders ->
+        assembleBills(bills, items, customers, reminders)
+    }
+        .distinctUntilChanged()
+        .shareIn(repoScope, sharedSharing, replay = 1)
+
+    private val uncataloguedSoldItemsFlow: Flow<List<UncataloguedSoldItem>> =
+        billDao.observeUncataloguedSoldItems()
+            .map { rows ->
+                rows.map { UncataloguedSoldItem(it.itemName, it.rate, it.soldCount) }
+            }
+            .distinctUntilChanged()
+            .shareIn(repoScope, sharedSharing, replay = 1)
+
+    private val settingsFlow: Flow<AppSettingsState> = settingsDao.observeAll()
+        .map { rows ->
+            val map = rows.associate { it.settingKey to it.settingValue }
+            AppSettingsState(
+                minUnblockPct = map[KEY_MIN_UNBLOCK_PCT]?.toIntOrNull() ?: 30,
+                includeSmsLink = map[KEY_INCLUDE_SMS_LINK]?.toBooleanStrictOrNull() ?: true,
+                crashDiagnosticsEnabled = map[KEY_CRASH_DIAGNOSTICS]?.toBooleanStrictOrNull() ?: true,
+                languageCode = map[KEY_LANGUAGE] ?: "en",
+            )
+        }
+        .distinctUntilChanged()
+        .shareIn(repoScope, sharedSharing, replay = 1)
+
+    override fun observeShop(): Flow<Shop> = shopFlow
+
+    override suspend fun saveShop(shop: Shop) = db.withTransaction {
+        val entity = shop.toEntity()
+        if (shopDao.exists(entity.shopId)) {
+            shopDao.update(entity)
+        } else {
+            shopDao.insert(entity)
+        }
     }
 
-    override suspend fun saveShop(shop: Shop) {
-        shopDao.upsert(shop.toEntity())
-    }
-
-    override fun observeCatalog(): Flow<List<CatalogItem>> =
-        catalogDao.observeAll().map { list -> list.map { it.toDomain() } }
+    override fun observeCatalog(): Flow<List<CatalogItem>> = catalogFlow
 
     override suspend fun findCatalogItemByBarcode(barcode: String): CatalogItem? =
         catalogDao.findByBarcode(barcode.trim())?.toDomain()
 
-    override suspend fun upsertCatalogItem(item: CatalogItem) {
+    override suspend fun upsertCatalogItem(item: CatalogItem) = db.withTransaction {
         ensureDefaultShopExists()
-        catalogDao.upsert(item.toEntity())
+        val entity = item.toEntity()
+        if (catalogDao.exists(entity.itemId)) {
+            catalogDao.update(entity)
+        } else {
+            catalogDao.insert(entity)
+        }
     }
 
     override suspend fun updatePurchaseRate(itemId: String, buyRate: Int) {
         catalogDao.updatePurchaseRate(itemId, buyRate)
     }
 
-    override fun observeCustomers(): Flow<List<Customer>> =
-        customerDao.observeAll().map { list -> list.map { it.toDomain() } }
+    override fun observeCustomers(): Flow<List<Customer>> = customersFlow
 
-    override suspend fun upsertCustomer(customer: Customer) {
+    override suspend fun upsertCustomer(customer: Customer) = db.withTransaction {
         ensureDefaultShopExists()
-        customerDao.upsert(customer.toEntity())
+        val entity = customer.toEntity()
+        if (customerDao.exists(entity.customerId)) {
+            customerDao.update(entity)
+        } else {
+            customerDao.insert(entity)
+        }
     }
 
     override suspend fun getCustomerOverdueReminderCount(customerId: String): Int =
         reminderDao.countForCustomer(customerId)
 
-    override fun observeBills(): Flow<List<Bill>> = combine(
-        billDao.observeAllBills(),
-        billDao.observeAllBillItems(),
-        customerDao.observeAll(),
-        reminderDao.observeAll(),
-    ) { bills, items, customers, reminders ->
+    override fun observeBills(): Flow<List<Bill>> = billsFlow
+
+    private fun assembleBills(
+        bills: List<BillEntity>,
+        items: List<BillItemEntity>,
+        customers: List<Customer>,
+        reminders: List<ReminderLogEntity>,
+    ): List<Bill> {
         val itemsByBill = items.groupBy { it.billId }
         val customersById = customers.associateBy { it.customerId }
         val remindersByBill = reminders.groupBy { it.billId }
-        bills.map { entity ->
+        return bills.map { entity ->
             val customer = entity.customerId?.let { customersById[it] }
             Bill(
                 billId = entity.billId,
@@ -119,6 +188,15 @@ class RoomPosRepositoryAdapter @Inject constructor(
             )
         }
     }
+
+    private suspend fun readBillFresh(billId: String): Bill = combine(
+        billDao.observeAllBills(),
+        billDao.observeAllBillItems(),
+        customerDao.observeAll().map { list -> list.map { it.toDomain() } },
+        reminderDao.observeAll(),
+    ) { bills, items, customers, reminders ->
+        assembleBills(bills, items, customers, reminders)
+    }.first().first { it.billId == billId }
 
     override fun observeFinancialSummary(nowEpoch: Long): Flow<FinancialSummary> = combine(
         ledgerDao.observeCashInHand(),
@@ -174,10 +252,7 @@ class RoomPosRepositoryAdapter @Inject constructor(
             rows.map { TopSellingItem(it.itemName, it.qty, it.revenue) }
         }
 
-    override fun observeUncataloguedSoldItems(): Flow<List<UncataloguedSoldItem>> =
-        billDao.observeUncataloguedSoldItems().map { rows ->
-            rows.map { UncataloguedSoldItem(it.itemName, it.rate, it.soldCount) }
-        }
+    override fun observeUncataloguedSoldItems(): Flow<List<UncataloguedSoldItem>> = uncataloguedSoldItemsFlow
 
     override suspend fun saveBillTransaction(
         bill: Bill,
@@ -234,12 +309,12 @@ class RoomPosRepositoryAdapter @Inject constructor(
         if (unblockCustomerReminders && customerId != null) {
             reminderDao.clearForCustomer(customerId)
         }
-        observeBills().first().first { it.billId == billId }
+        readBillFresh(billId)
     }
 
     override suspend fun voidBill(billId: String): Bill = db.withTransaction {
         billDao.markCancelled(billId)
-        observeBills().first().first { it.billId == billId }
+        readBillFresh(billId)
     }
 
     override suspend fun recordReturnTransaction(
@@ -275,7 +350,7 @@ class RoomPosRepositoryAdapter @Inject constructor(
                 ),
             )
         }
-        observeBills().first().first { it.billId == billReturn.billId }
+        readBillFresh(billReturn.billId)
     }
 
     override suspend fun logReminder(
@@ -295,22 +370,13 @@ class RoomPosRepositoryAdapter @Inject constructor(
         )
     }
 
-    override fun observeSettings(): Flow<AppSettingsState> =
-        settingsDao.observeAll().map { rows ->
-            val map = rows.associate { it.settingKey to it.settingValue }
-            AppSettingsState(
-                minUnblockPct = map[KEY_MIN_UNBLOCK_PCT]?.toIntOrNull() ?: 30,
-                includeSmsLink = map[KEY_INCLUDE_SMS_LINK]?.toBooleanStrictOrNull() ?: true,
-                crashDiagnosticsEnabled = map[KEY_CRASH_DIAGNOSTICS]?.toBooleanStrictOrNull() ?: true,
-                languageCode = map[KEY_LANGUAGE] ?: "en",
-            )
-        }
+    override fun observeSettings(): Flow<AppSettingsState> = settingsFlow
 
     override suspend fun getSetting(key: String): String? =
         settingsDao.getValue(key)
 
-    override suspend fun setSetting(key: String, value: String) {
-        settingsDao.upsert(AppSettingEntity(key, value))
+    override suspend fun setSetting(key: String, value: String) = db.withTransaction {
+        saveSettingInternal(key, value)
     }
 
     override suspend fun deleteSetting(key: String) {
@@ -334,31 +400,43 @@ class RoomPosRepositoryAdapter @Inject constructor(
         seedDemoDataIfEmpty()
     }
 
-    override suspend fun seedDemoDataIfEmpty() = db.withTransaction {
-        if (shopDao.getShop() != null) return@withTransaction
+    override suspend fun seedDemoDataIfEmpty() {
+        if (shopDao.exists(Shop.DEFAULT_SHOP_ID)) return
+        db.withTransaction {
+            if (shopDao.getShop() != null) return@withTransaction
 
-        // Ensure only the blank unregistered shop parent row and default app preferences exist.
-        // Zero dummy catalog items, customers, bills, payments, or reminders are seeded.
-        shopDao.upsert(
-            ShopEntity(
-                shopId = Shop.DEFAULT_SHOP_ID,
-                nameHi = "",
-                nameEn = "",
-                address = PartyAddressEntity(),
-                phone = "",
-                photoPath = null,
-                isRegistered = 0,
-            ),
-        )
+            // Ensure only the blank unregistered shop parent row and default app preferences exist.
+            // Zero dummy catalog items, customers, bills, payments, or reminders are seeded.
+            shopDao.insert(
+                ShopEntity(
+                    shopId = Shop.DEFAULT_SHOP_ID,
+                    nameHi = "",
+                    nameEn = "",
+                    address = PartyAddressEntity(),
+                    phone = "",
+                    photoPath = null,
+                    isRegistered = 0,
+                ),
+            )
 
-        settingsDao.upsert(AppSettingEntity(KEY_MIN_UNBLOCK_PCT, "30"))
-        settingsDao.upsert(AppSettingEntity(KEY_INCLUDE_SMS_LINK, "true"))
-        settingsDao.upsert(AppSettingEntity(KEY_CRASH_DIAGNOSTICS, "true"))
+            saveSettingInternal(KEY_MIN_UNBLOCK_PCT, "30")
+            saveSettingInternal(KEY_INCLUDE_SMS_LINK, "true")
+            saveSettingInternal(KEY_CRASH_DIAGNOSTICS, "true")
+        }
+    }
+
+    private suspend fun saveSettingInternal(key: String, value: String) {
+        val entity = AppSettingEntity(key, value)
+        if (settingsDao.exists(key)) {
+            settingsDao.update(entity)
+        } else {
+            settingsDao.insert(entity)
+        }
     }
 
     private suspend fun ensureDefaultShopExists() {
-        if (shopDao.getShop() == null) {
-            shopDao.upsert(
+        if (!shopDao.exists(Shop.DEFAULT_SHOP_ID)) {
+            shopDao.insert(
                 ShopEntity(
                     shopId = Shop.DEFAULT_SHOP_ID,
                     nameHi = "",

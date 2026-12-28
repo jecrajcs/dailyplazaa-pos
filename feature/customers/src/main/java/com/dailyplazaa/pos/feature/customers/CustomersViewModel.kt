@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.security.SecureRandom
@@ -208,7 +210,7 @@ class CustomersViewModel @Inject constructor(
                     )
                 }
                 Triple(enriched, settings.minUnblockPct, shop.displayName.ifBlank { "Daily Plazaa POS" })
-            }.collect { (enriched, minUnblockPct, shopName) ->
+            }.flowOn(Dispatchers.Default).collect { (enriched, minUnblockPct, shopName) ->
                 _uiState.update { state ->
                     state.copy(
                         items = enriched,

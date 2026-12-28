@@ -24,4 +24,8 @@
         <key>expiry_warning_window_days</key>
         <value>5</value>
     </entry>
+    <entry>
+        <key>app_config_json</key>
+        <value>{"schemaVersion":1,"lifecycle":{"minSupportedVersionCode":1,"forceLockAll":false,"warningWindowDays":5,"defaultExpiryDays":30,"versionPolicies":{}},"features":{}}</value>
+    </entry>
 </defaultsMap>

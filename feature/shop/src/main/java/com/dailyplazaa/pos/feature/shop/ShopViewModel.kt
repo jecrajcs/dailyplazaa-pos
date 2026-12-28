@@ -24,7 +24,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -108,15 +110,31 @@ class ShopViewModel @Inject constructor(
     private val _effects = MutableSharedFlow<ShopEffect>(extraBufferCapacity = 4)
     val effects: SharedFlow<ShopEffect> = _effects.asSharedFlow()
 
+    private data class ShopComputedSnapshot(
+        val shop: Shop,
+        val catalog: List<CatalogItem>,
+        val uncataloguedItems: List<UncataloguedSoldItem>,
+        val topSelling: List<TopSellingItem>,
+        val totalCatalogSoldUnits: Int,
+        val todaySales: Int,
+        val todayOrders: Int,
+        val monthOrders: Int,
+        val allTimeOrders: Int,
+        val collectedSales: Int,
+        val pendingUdhaar: Int,
+        val collectionRatePct: Int,
+        val avgBill: Int,
+        val totalDiscount: Int,
+        val profit: ProfitSummary,
+    )
+
     init {
         viewModelScope.launch {
             combine(
                 repository.observeShop(),
                 repository.observeCatalog(),
                 repository.observeBills(),
-                repository.observeTopSellingItems(3),
-                repository.observeUncataloguedSoldItems(),
-            ) { shop, catalog, bills, top, uncatalogued ->
+            ) { shop, catalog, bills ->
                 val cal = Calendar.getInstance()
                 val startOfDay = (cal.clone() as Calendar).apply {
                     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
@@ -178,10 +196,10 @@ class ShopViewModel @Inject constructor(
                     .map { (key, pair) -> UncataloguedSoldItem(itemName = pair.first, rate = key.second, soldCount = pair.second) }
                     .sortedByDescending { it.soldCount }
 
-                _uiState.value.copy(
+                ShopComputedSnapshot(
                     shop = shop,
                     catalog = catalog,
-                    uncataloguedItems = liveUncatalogued.ifEmpty { uncatalogued },
+                    uncataloguedItems = liveUncatalogued,
                     topSelling = topCatalog100,
                     totalCatalogSoldUnits = totalCatalogSoldUnits,
                     todaySales = todayBills.sumOf { it.netTotal },
@@ -194,14 +212,36 @@ class ShopViewModel @Inject constructor(
                     avgBill = avg,
                     totalDiscount = totalDisc,
                     profit = profit,
-                    draftCity = if (_uiState.value.locationClearedTick > 0) _uiState.value.draftCity else _uiState.value.draftCity.ifBlank { shop.address.city },
-                    draftState = if (_uiState.value.locationClearedTick > 0) _uiState.value.draftState else _uiState.value.draftState.ifBlank { shop.address.state },
-                    draftPincode = if (_uiState.value.locationClearedTick > 0) _uiState.value.draftPincode else _uiState.value.draftPincode.ifBlank { shop.address.pincode },
-                    draftLatitude = if (_uiState.value.locationClearedTick > 0) _uiState.value.draftLatitude else (_uiState.value.draftLatitude ?: shop.latitude),
-                    draftLongitude = if (_uiState.value.locationClearedTick > 0) _uiState.value.draftLongitude else (_uiState.value.draftLongitude ?: shop.longitude),
-                    draftPhotoPath = _uiState.value.draftPhotoPath ?: if (shop.isRegistered) shop.photoPath else null,
                 )
-            }.collect { _uiState.value = it }
+            }
+                .flowOn(Dispatchers.Default)
+                .collect { snap ->
+                    _uiState.update { state ->
+                        state.copy(
+                            shop = snap.shop,
+                            catalog = snap.catalog,
+                            uncataloguedItems = snap.uncataloguedItems,
+                            topSelling = snap.topSelling,
+                            totalCatalogSoldUnits = snap.totalCatalogSoldUnits,
+                            todaySales = snap.todaySales,
+                            todayOrders = snap.todayOrders,
+                            monthOrders = snap.monthOrders,
+                            allTimeOrders = snap.allTimeOrders,
+                            collectedSales = snap.collectedSales,
+                            pendingUdhaar = snap.pendingUdhaar,
+                            collectionRatePct = snap.collectionRatePct,
+                            avgBill = snap.avgBill,
+                            totalDiscount = snap.totalDiscount,
+                            profit = snap.profit,
+                            draftCity = if (state.locationClearedTick > 0) state.draftCity else state.draftCity.ifBlank { snap.shop.address.city },
+                            draftState = if (state.locationClearedTick > 0) state.draftState else state.draftState.ifBlank { snap.shop.address.state },
+                            draftPincode = if (state.locationClearedTick > 0) state.draftPincode else state.draftPincode.ifBlank { snap.shop.address.pincode },
+                            draftLatitude = if (state.locationClearedTick > 0) state.draftLatitude else (state.draftLatitude ?: snap.shop.latitude),
+                            draftLongitude = if (state.locationClearedTick > 0) state.draftLongitude else (state.draftLongitude ?: snap.shop.longitude),
+                            draftPhotoPath = state.draftPhotoPath ?: if (snap.shop.isRegistered) snap.shop.photoPath else null,
+                        )
+                    }
+                }
         }
     }
 

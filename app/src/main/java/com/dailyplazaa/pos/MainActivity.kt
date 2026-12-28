@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
     )
     private var remoteConfigRetryJob: Job? = null
     private var isNetworkCallbackRegistered: Boolean = false
+    private var skipInitialOnResumeUpdateCheck: Boolean = false
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -189,7 +190,9 @@ class MainActivity : ComponentActivity() {
             isNetworkCallbackRegistered = cm != null
         }
 
-        if (cachedStartupGateState == null) lifecycleScope.launch {
+        if (cachedStartupGateState == null) {
+            skipInitialOnResumeUpdateCheck = true
+            lifecycleScope.launch {
             val startMs = System.currentTimeMillis()
             val fetchDeferred = async {
                 runCatching { remoteConfig.fetchAndActivate() }.getOrDefault(false)
@@ -203,10 +206,8 @@ class MainActivity : ComponentActivity() {
             var evaluated = AppExpiryPolicy.evaluate(
                 context = this@MainActivity,
                 currentVersionCode = BuildConfig.VERSION_CODE,
-                minSupportedVersionCode = remoteConfig.minSupportedVersionCode(),
-                isForceLocked = remoteConfig.isAppForceLocked(),
-                remoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
-                warningWindowDays = remoteConfig.expiryWarningWindowDays(),
+                appConfig = remoteConfig.appConfig(),
+                legacyRemoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
             )
             // Non-blocking Play In-App Update (IMMEDIATE when forced/expired, FLEXIBLE otherwise)
             checkAndStartPlayInAppUpdate(evaluated)
@@ -224,10 +225,8 @@ class MainActivity : ComponentActivity() {
                 val reEvaluated = AppExpiryPolicy.evaluate(
                     context = this@MainActivity,
                     currentVersionCode = BuildConfig.VERSION_CODE,
-                    minSupportedVersionCode = remoteConfig.minSupportedVersionCode(),
-                    isForceLocked = remoteConfig.isAppForceLocked(),
-                    remoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
-                warningWindowDays = remoteConfig.expiryWarningWindowDays(),
+                    appConfig = remoteConfig.appConfig(),
+                    legacyRemoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
                 )
                 if (BuildConfig.DEBUG) {
                     Log.d(
@@ -249,6 +248,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
         }
 
         setContent {
@@ -300,6 +300,10 @@ class MainActivity : ComponentActivity() {
         if (cachedStartupGateState != null && (!remoteConfig.lastFetchSucceeded() || BuildConfig.DEBUG)) {
             retryRemoteConfigInBackground(reason = "onResume")
         }
+        if (skipInitialOnResumeUpdateCheck) {
+            skipInitialOnResumeUpdateCheck = false
+            return
+        }
         runCatching {
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
                 when {
@@ -340,10 +344,8 @@ class MainActivity : ComponentActivity() {
             val reEvaluated = AppExpiryPolicy.evaluate(
                 context = this@MainActivity,
                 currentVersionCode = BuildConfig.VERSION_CODE,
-                minSupportedVersionCode = remoteConfig.minSupportedVersionCode(),
-                isForceLocked = remoteConfig.isAppForceLocked(),
-                remoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
-                warningWindowDays = remoteConfig.expiryWarningWindowDays(),
+                appConfig = remoteConfig.appConfig(),
+                legacyRemoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
             )
             if (BuildConfig.DEBUG) {
                 Log.d(
@@ -377,6 +379,16 @@ class MainActivity : ComponentActivity() {
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
                 if (info.installStatus() == InstallStatus.DOWNLOADED) {
                     isFlexibleUpdateDownloaded = true
+                    return@addOnSuccessListener
+                }
+                if (info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
+                    runCatching {
+                        appUpdateManager.startUpdateFlowForResult(
+                            info,
+                            inAppUpdateLauncher,
+                            AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build(),
+                        )
+                    }
                     return@addOnSuccessListener
                 }
                 if (info.updateAvailability() != UpdateAvailability.UPDATE_AVAILABLE) {
@@ -497,6 +509,13 @@ private fun DailyPlazaPosApp(
     var currentRoute by rememberSaveable { mutableStateOf(AppRoute.BILLING) }
     var selectedTab by rememberSaveable { mutableStateOf(PosTab.BILL) }
     var showHisaabSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentRoute) {
+        settingsVm.setDebugSummaryActive(currentRoute == AppRoute.SETTINGS)
+    }
+    LaunchedEffect(showHisaabSheet) {
+        hisaabVm.setActive(showHisaabSheet)
+    }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var isVoiceListening by remember { mutableStateOf(false) }
     var voiceFabToggleSignal by remember { mutableIntStateOf(0) }

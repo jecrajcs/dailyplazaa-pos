@@ -5,6 +5,8 @@ import android.os.Bundle
 import com.dailyplazaa.pos.core.domain.ports.AnalyticsPort
 import com.dailyplazaa.pos.core.domain.ports.CrashReporterPort
 import com.dailyplazaa.pos.core.domain.ports.PerformanceMonitorPort
+import com.dailyplazaa.pos.core.domain.config.AppConfig
+import com.dailyplazaa.pos.core.domain.config.LifecycleConfig
 import com.dailyplazaa.pos.core.domain.ports.RemoteConfigPort
 import com.dailyplazaa.pos.core.platform.BuildConfig
 import com.dailyplazaa.pos.core.platform.R
@@ -201,6 +203,58 @@ class FirebaseRemoteConfigAdapter @Inject constructor(
             .getOrNull()
             ?.takeIf { it >= 0L }
             ?: 5L
+
+    private val configCachePrefs by lazy {
+        context.getSharedPreferences(CONFIG_CACHE_PREFS, Context.MODE_PRIVATE)
+    }
+
+    override fun appConfig(): AppConfig {
+        val remoteValue = runCatching { remoteConfig?.getValue(KEY_APP_CONFIG_JSON) }.getOrNull()
+        if (remoteValue?.source == FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+            val rawRemote = remoteValue.asString()
+            val parsedRemote = AppConfigJsonParser.parse(rawRemote)
+            if (parsedRemote != null) {
+                persistLastKnownGoodJson(rawRemote)
+                return parsedRemote
+            }
+            if (rawRemote.isNotBlank() && BuildConfig.DEBUG) {
+                Log.w("StartupGate", "Invalid remote app_config_json; falling back to Last-Known-Good cache")
+            }
+        }
+
+        val cachedRaw = runCatching { configCachePrefs.getString(KEY_LAST_KNOWN_GOOD_JSON, null) }.getOrNull()
+        val parsedCached = AppConfigJsonParser.parse(cachedRaw)
+        if (parsedCached != null) {
+            return parsedCached
+        }
+
+        // Backward-compatible fallback to legacy flat keys when app_config_json is unset.
+        return AppConfig(
+            schemaVersion = AppConfig.CURRENT_SCHEMA_VERSION,
+            lifecycle = LifecycleConfig(
+                minSupportedVersionCode = minSupportedVersionCode().coerceAtLeast(1L),
+                forceLockAll = isAppForceLocked(),
+                warningWindowDays = expiryWarningWindowDays().coerceAtLeast(0L),
+                defaultExpiryDays = 30L,
+            ),
+            features = emptyMap(),
+        )
+    }
+
+    private fun persistLastKnownGoodJson(rawJson: String) {
+        runCatching {
+            val current = configCachePrefs.getString(KEY_LAST_KNOWN_GOOD_JSON, null)
+            if (current != rawJson) {
+                configCachePrefs.edit().putString(KEY_LAST_KNOWN_GOOD_JSON, rawJson).apply()
+            }
+        }
+    }
+
+    companion object {
+        private const val KEY_APP_CONFIG_JSON = "app_config_json"
+        private const val CONFIG_CACHE_PREFS = "dailyplazaa_app_config_cache"
+        private const val KEY_LAST_KNOWN_GOOD_JSON = "last_known_good_app_config_json"
+    }
 
     @Volatile
     private var lastFetchOk: Boolean = false

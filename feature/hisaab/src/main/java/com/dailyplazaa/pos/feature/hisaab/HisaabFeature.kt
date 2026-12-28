@@ -57,8 +57,13 @@ import com.dailyplazaa.pos.core.domain.ports.PosRepositoryPort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.UUID
@@ -83,6 +88,7 @@ data class HisaabUiState(
     val uncataloguedItems: List<UncataloguedSoldItem> = emptyList(),
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HisaabViewModel @Inject constructor(
     private val repository: PosRepositoryPort,
@@ -91,12 +97,23 @@ class HisaabViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(HisaabUiState())
     val uiState: StateFlow<HisaabUiState> = _uiState.asStateFlow()
 
+    private val _isActive = MutableStateFlow(false)
+
+    fun setActive(active: Boolean) {
+        _isActive.value = active
+    }
+
     init {
         viewModelScope.launch {
-            combine(
-                repository.observeBills(),
-                repository.observeUncataloguedSoldItems(),
-            ) { bills, uncatalogued ->
+            _isActive
+                .flatMapLatest { active ->
+                    if (!active) {
+                        emptyFlow()
+                    } else {
+                        combine(
+                            repository.observeBills(),
+                            repository.observeUncataloguedSoldItems(),
+                        ) { bills, uncatalogued ->
                 val startOfDay = Calendar.getInstance().apply {
                     set(Calendar.HOUR_OF_DAY, 0)
                     set(Calendar.MINUTE, 0)
@@ -126,7 +143,11 @@ class HisaabViewModel @Inject constructor(
                     },
                     uncataloguedItems = uncatalogued,
                 )
-            }.collect { _uiState.value = it }
+                        }
+                    }
+                }
+                .flowOn(Dispatchers.Default)
+                .collect { _uiState.value = it }
         }
     }
 
