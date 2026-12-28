@@ -46,6 +46,9 @@ dependencies {
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.perf)
     implementation(libs.firebase.config)
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.androidx.work.runtime.ktx)
 
     // Google Play Integrity & In-App Updates
     implementation(libs.play.integrity)

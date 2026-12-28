@@ -130,6 +130,12 @@ import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
 import com.dailyplazaa.pos.core.domain.ports.RemoteConfigPort
+import com.dailyplazaa.pos.core.domain.promo.PromoExtensionPort
+import com.dailyplazaa.pos.core.domain.promo.PromoExtensionState
+import com.dailyplazaa.pos.core.domain.promo.PromoSubmissionStatus
+import com.dailyplazaa.pos.core.domain.promo.PromoSubmitResult
+import java.time.LocalDate
+import java.util.Locale
 import androidx.lifecycle.lifecycleScope
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.launch
@@ -140,9 +146,15 @@ class MainActivity : ComponentActivity() {
     companion object {
         private var cachedStartupGateState: StartupGateState? = null
         private var expiringSoonDismissedInSession: Boolean = false
+        private const val STATE_SHOW_PROMO_SHEET = "state_show_promo_sheet"
     }
 
     @Inject lateinit var remoteConfig: RemoteConfigPort
+    @Inject lateinit var promoExtension: PromoExtensionPort
+    private var promoState by mutableStateOf(PromoExtensionState())
+    private var showPromoSheet by mutableStateOf(false)
+    private var isRefreshingPromoInPlace by mutableStateOf(false)
+    private var currentShopDisplayName: String = "Daily Plazaa Shop"
     private var startupGateState by mutableStateOf<StartupGateState>(
         cachedStartupGateState ?: StartupGateState.Checking,
     )
@@ -152,7 +164,7 @@ class MainActivity : ComponentActivity() {
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            if (cachedStartupGateState != null && !remoteConfig.lastFetchSucceeded()) {
+            if (cachedStartupGateState != null && (!remoteConfig.lastFetchSucceeded() || promoState.status == PromoSubmissionStatus.PENDING || startupGateState is StartupGateState.Expired)) {
                 if (BuildConfig.DEBUG) {
                     Log.d("StartupGate", "networkAvailable -> retrying Remote Config fetch")
                 }
@@ -190,15 +202,26 @@ class MainActivity : ComponentActivity() {
             isNetworkCallbackRegistered = cm != null
         }
 
+        showPromoSheet = savedInstanceState?.getBoolean(STATE_SHOW_PROMO_SHEET, false) == true
+        promoState = promoExtension.cachedState()
+        promoExtension.scheduleOvernightSyncIfPending()
+
         if (cachedStartupGateState == null) {
             skipInitialOnResumeUpdateCheck = true
             lifecycleScope.launch {
             val startMs = System.currentTimeMillis()
+            val todayEpochDay = LocalDate.now().toEpochDay()
             val fetchDeferred = async {
                 runCatching { remoteConfig.fetchAndActivate() }.getOrDefault(false)
             }
+            val promoSyncDeferred = async {
+                runCatching { promoExtension.syncStatus(todayEpochDay = todayEpochDay) }
+                    .getOrElse { promoExtension.cachedState() }
+            }
             val fetched = withTimeoutOrNull(AppExpiryPolicy.OFFLINE_TIMEOUT_MS) {
-                fetchDeferred.await()
+                val rc = fetchDeferred.await()
+                promoState = promoSyncDeferred.await()
+                rc
             }
             if (BuildConfig.DEBUG) {
                 Log.d("StartupGate", "remoteConfigFetched=$fetched (timeoutMs=${AppExpiryPolicy.OFFLINE_TIMEOUT_MS})")
@@ -208,6 +231,7 @@ class MainActivity : ComponentActivity() {
                 currentVersionCode = BuildConfig.VERSION_CODE,
                 appConfig = remoteConfig.appConfig(),
                 legacyRemoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
+                promoState = promoState,
             )
             // Non-blocking Play In-App Update (IMMEDIATE when forced/expired, FLEXIBLE otherwise)
             checkAndStartPlayInAppUpdate(evaluated)
@@ -222,11 +246,13 @@ class MainActivity : ComponentActivity() {
             // Keep the in-flight fetch alive past the 2s cap and immediately enforce blocking states.
             if (fetched == null) {
                 val lateFetched = fetchDeferred.await()
+                promoState = promoSyncDeferred.await()
                 val reEvaluated = AppExpiryPolicy.evaluate(
                     context = this@MainActivity,
                     currentVersionCode = BuildConfig.VERSION_CODE,
                     appConfig = remoteConfig.appConfig(),
                     legacyRemoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
+                    promoState = promoState,
                 )
                 if (BuildConfig.DEBUG) {
                     Log.d(
@@ -239,7 +265,8 @@ class MainActivity : ComponentActivity() {
                         reEvaluated is StartupGateState.Expired ||
                         (reEvaluated is StartupGateState.ExpiringSoon &&
                             !expiringSoonDismissedInSession &&
-                            startupGateState is StartupGateState.Allowed)
+                            startupGateState is StartupGateState.Allowed) ||
+                        (reEvaluated is StartupGateState.Allowed && startupGateState is StartupGateState.Expired)
                 if (shouldApplyLate) {
                     cachedStartupGateState = reEvaluated
                     startupGateState = reEvaluated
@@ -253,6 +280,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             DailyPlazaTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
                 val context = LocalContext.current
                 var onboardingDone by rememberSaveable {
                     mutableStateOf(LocaleHelper.isOnboardingDone(context))
@@ -264,6 +292,7 @@ class MainActivity : ComponentActivity() {
                         cachedStartupGateState = StartupGateState.Allowed
                         startupGateState = StartupGateState.Allowed
                     },
+                    onExtendFreeClick = { showPromoSheet = true },
                 ) {
                     when {
                         !onboardingDone -> StartupOnboardingScreen(
@@ -287,17 +316,113 @@ class MainActivity : ComponentActivity() {
                                 runCatching { appUpdateManager.completeUpdate() }
                             },
                             isReadOnly = startupGateState is StartupGateState.Expired,
+                            readOnlyReason = (startupGateState as? StartupGateState.Expired)?.reason,
                             onUpdateForReadOnly = { openPlayStoreForUpdate(context) },
+                            promoState = promoState,
+                            warningWindowDays = remoteConfig.appConfig().lifecycle.warningWindowDays.coerceAtLeast(0L),
+                            isPromoRefreshing = isRefreshingPromoInPlace,
+                            onRefreshPromoStatus = {
+                                if (!isRefreshingPromoInPlace) {
+                                    lifecycleScope.launch {
+                                        val prevStatus = promoState.status
+                                        val prevApproved = promoState.approvedExpiryEpochDay
+                                        val prevBlocked = promoState.isBlocked
+                                        isRefreshingPromoInPlace = true
+                                        val updated = runCatching {
+                                            promoExtension.syncStatus(LocalDate.now().toEpochDay())
+                                        }.getOrElse { promoState }
+                                        promoState = updated
+                                        reEvaluateStartupGateWithPromo()
+                                        isRefreshingPromoInPlace = false
+                                        if (updated.status == prevStatus &&
+                                            updated.approvedExpiryEpochDay == prevApproved &&
+                                            updated.isBlocked == prevBlocked
+                                        ) {
+                                            android.widget.Toast.makeText(
+                                                this@MainActivity,
+                                                getString(DesignR.string.promo_status_refreshed),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                }
+                            },
+                            onOpenPromoExtension = { showPromoSheet = true },
+                            onShopNameKnown = { name ->
+                                if (name.isNotBlank()) currentShopDisplayName = name
+                            },
                         )
                     }
+                }
+
+                if (promoState.unseenNoticeType != null && startupGateState !is StartupGateState.Checking) {
+                    PromoStatusNoticeDialog(
+                        promoState = promoState,
+                        onDismissNotice = {
+                            promoExtension.markNoticeSeen()
+                            promoState = promoExtension.cachedState()
+                        },
+                        onOpenSubmitSheet = { showPromoSheet = true },
+                    )
+                }
+
+                if (showPromoSheet) {
+                    val activeRenewalWindowDays = remoteConfig.appConfig().lifecycle.warningWindowDays.coerceAtLeast(0L)
+                    PromoExtensionSheet(
+                        promoState = promoState,
+                        currentExpiryEpochDay = AppExpiryPolicy.currentBaseExpiryEpochDay(this@MainActivity),
+                        renewalWindowDays = activeRenewalWindowDays,
+                        onSubmitUrl = { rawUrl ->
+                            val today = LocalDate.now().toEpochDay()
+                            val baseExpiry = AppExpiryPolicy.currentBaseExpiryEpochDay(this@MainActivity)
+                                .takeIf { it > 0L } ?: today
+                            val result = promoExtension.submitPostUrl(
+                                rawUrl = rawUrl,
+                                shopName = currentShopDisplayName,
+                                baseExpiryEpochDay = baseExpiry,
+                                todayEpochDay = today,
+                                renewalWindowDays = activeRenewalWindowDays,
+                            )
+                            if (result is PromoSubmitResult.Submitted) {
+                                promoState = result.state
+                                reEvaluateStartupGateWithPromo()
+                            } else {
+                                promoState = promoExtension.cachedState()
+                            }
+                            result
+                        },
+                        onRefreshStatus = {
+                            promoState = promoExtension.syncStatus(LocalDate.now().toEpochDay())
+                            reEvaluateStartupGateWithPromo()
+                        },
+                        onDismiss = { showPromoSheet = false },
+                    )
+                }
                 }
             }
         }
     }
 
+    private fun reEvaluateStartupGateWithPromo() {
+        val reEvaluated = AppExpiryPolicy.evaluate(
+            context = this,
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            appConfig = remoteConfig.appConfig(),
+            legacyRemoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
+            promoState = promoState,
+        )
+        if (reEvaluated is StartupGateState.Allowed && startupGateState !is StartupGateState.Allowed) {
+            cachedStartupGateState = reEvaluated
+            startupGateState = reEvaluated
+        } else if (reEvaluated is StartupGateState.Expired || reEvaluated is StartupGateState.ForceUpdate) {
+            cachedStartupGateState = reEvaluated
+            startupGateState = reEvaluated
+        }
+    }
+
     override fun onResume() {
         super.onResume()
-        if (cachedStartupGateState != null && (!remoteConfig.lastFetchSucceeded() || BuildConfig.DEBUG)) {
+        if (cachedStartupGateState != null && (!remoteConfig.lastFetchSucceeded() || promoState.status == PromoSubmissionStatus.PENDING || startupGateState is StartupGateState.Expired || BuildConfig.DEBUG)) {
             retryRemoteConfigInBackground(reason = "onResume")
         }
         if (skipInitialOnResumeUpdateCheck) {
@@ -324,6 +449,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_SHOW_PROMO_SHEET, showPromoSheet)
+    }
+
     override fun onDestroy() {
         remoteConfigRetryJob?.cancel()
         if (isNetworkCallbackRegistered) {
@@ -340,20 +470,29 @@ class MainActivity : ComponentActivity() {
     private fun retryRemoteConfigInBackground(reason: String) {
         if (remoteConfigRetryJob?.isActive == true) return
         remoteConfigRetryJob = lifecycleScope.launch {
-            val updated = runCatching { remoteConfig.fetchAndActivate() }.getOrDefault(false)
+            val rcDeferred = async { runCatching { remoteConfig.fetchAndActivate() }.getOrDefault(false) }
+            val promoDeferred = async {
+                runCatching { promoExtension.syncStatus(todayEpochDay = LocalDate.now().toEpochDay()) }
+                    .getOrElse { promoExtension.cachedState() }
+            }
+            val updated = rcDeferred.await()
+            val latestPromo = promoDeferred.await()
+            val promoChanged = latestPromo != promoState
+            promoState = latestPromo
             val reEvaluated = AppExpiryPolicy.evaluate(
                 context = this@MainActivity,
                 currentVersionCode = BuildConfig.VERSION_CODE,
                 appConfig = remoteConfig.appConfig(),
                 legacyRemoteAnchorEpochDay = remoteConfig.expiryAnchorEpochDay(),
+                promoState = promoState,
             )
             if (BuildConfig.DEBUG) {
                 Log.d(
                     "StartupGate",
-                    "retryRemoteConfig($reason) ok=${remoteConfig.lastFetchSucceeded()} updated=$updated result=$reEvaluated",
+                    "retryRemoteConfig($reason) ok=${remoteConfig.lastFetchSucceeded()} updated=$updated promoChanged=$promoChanged result=$reEvaluated",
                 )
             }
-            if (remoteConfig.lastFetchSucceeded()) {
+            if (remoteConfig.lastFetchSucceeded() || promoChanged) {
                 val shouldApply =
                     reEvaluated is StartupGateState.ForceUpdate ||
                         reEvaluated is StartupGateState.Expired ||
@@ -373,8 +512,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun checkAndStartPlayInAppUpdate(evaluated: StartupGateState) {
-        val isMandatory =
-            evaluated is StartupGateState.ForceUpdate || evaluated is StartupGateState.Expired
+        val isMandatory = evaluated is StartupGateState.ForceUpdate ||
+            (evaluated is StartupGateState.Expired && evaluated.reason is ReadOnlyReason.VersionExpired)
         runCatching {
             appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
                 if (info.installStatus() == InstallStatus.DOWNLOADED) {
@@ -434,7 +573,14 @@ private fun DailyPlazaPosApp(
     updateReadyToRestart: Boolean = false,
     onRestartForUpdate: () -> Unit = {},
     isReadOnly: Boolean = false,
+    readOnlyReason: ReadOnlyReason? = null,
     onUpdateForReadOnly: () -> Unit = {},
+    promoState: PromoExtensionState = PromoExtensionState(),
+    warningWindowDays: Long = 7L,
+    isPromoRefreshing: Boolean = false,
+    onRefreshPromoStatus: () -> Unit = {},
+    onOpenPromoExtension: () -> Unit = {},
+    onShopNameKnown: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -486,6 +632,7 @@ private fun DailyPlazaPosApp(
     var helpGuidesEnabled by remember { mutableStateOf(PosTutorialPrefs.isHelpGuidesEnabled(context)) }
     var showTutorialMenu by remember { mutableStateOf(false) }
     var activeTutorialTour by remember { mutableStateOf<PosTutorialTourId?>(null) }
+    var activeTutorialAutoMode by remember { mutableStateOf(false) }
     var completedTours by remember {
         mutableStateOf(
             PosTutorialTourId.entries.filter { PosTutorialPrefs.isTourCompleted(context, it) }.toSet(),
@@ -508,7 +655,7 @@ private fun DailyPlazaPosApp(
 
     var currentRoute by rememberSaveable { mutableStateOf(AppRoute.BILLING) }
     var selectedTab by rememberSaveable { mutableStateOf(PosTab.BILL) }
-    var showHisaabSheet by remember { mutableStateOf(false) }
+    var showHisaabSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(currentRoute) {
         settingsVm.setDebugSummaryActive(currentRoute == AppRoute.SETTINGS)
@@ -688,21 +835,21 @@ private fun DailyPlazaPosApp(
             AppRoute.BILLING -> if (!PosTutorialPrefs.hasSeenAutoTour(context)) {
                 delay(650L)
                 if (currentRoute == AppRoute.BILLING && !PosTutorialPrefs.hasSeenAutoTour(context)) {
-                    PosTutorialPrefs.markAutoTourSeen(context)
+                    activeTutorialAutoMode = true
                     activeTutorialTour = PosTutorialTourId.FULL_BILLING_JOURNEY
                 }
             }
             AppRoute.BILL_BOOK -> if (!PosTutorialPrefs.hasSeenBillBookAutoTour(context)) {
                 delay(650L)
                 if (currentRoute == AppRoute.BILL_BOOK && !PosTutorialPrefs.hasSeenBillBookAutoTour(context)) {
-                    PosTutorialPrefs.markBillBookAutoTourSeen(context)
+                    activeTutorialAutoMode = true
                     activeTutorialTour = PosTutorialTourId.BILLBOOK_BASIC_JOURNEY
                 }
             }
             AppRoute.CUSTOMERS -> if (!PosTutorialPrefs.hasSeenCustomersAutoTour(context)) {
                 delay(650L)
                 if (currentRoute == AppRoute.CUSTOMERS && !PosTutorialPrefs.hasSeenCustomersAutoTour(context)) {
-                    PosTutorialPrefs.markCustomersAutoTourSeen(context)
+                    activeTutorialAutoMode = true
                     activeTutorialTour = PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY
                 }
             }
@@ -712,18 +859,28 @@ private fun DailyPlazaPosApp(
                     shopState.shop.isRegistered &&
                     !PosTutorialPrefs.hasSeenShopAutoTour(context)
                 ) {
-                    PosTutorialPrefs.markShopAutoTourSeen(context)
+                    activeTutorialAutoMode = true
                     activeTutorialTour = PosTutorialTourId.SHOP_BASIC_JOURNEY
                 }
             }
-            AppRoute.SETTINGS -> if (!PosTutorialPrefs.hasSeenSettingsAutoTour(context)) {
+            AppRoute.SETTINGS -> if (
+                !PosTutorialPrefs.hasSeenSettingsAutoTour(context) ||
+                PosTutorialPrefs.seenStepVersion(context, "set_step_free_usage", legacyScreenSeen = true) < 1
+            ) {
                 delay(650L)
-                if (currentRoute == AppRoute.SETTINGS && !PosTutorialPrefs.hasSeenSettingsAutoTour(context)) {
-                    PosTutorialPrefs.markSettingsAutoTourSeen(context)
+                if (currentRoute == AppRoute.SETTINGS && (
+                    !PosTutorialPrefs.hasSeenSettingsAutoTour(context) ||
+                    PosTutorialPrefs.seenStepVersion(context, "set_step_free_usage", legacyScreenSeen = true) < 1
+                )) {
+                    activeTutorialAutoMode = true
                     activeTutorialTour = PosTutorialTourId.SETTINGS_BASIC_JOURNEY
                 }
             }
         }
+    }
+
+    LaunchedEffect(shopState.shop.displayName) {
+        onShopNameKnown(shopState.shop.displayName)
     }
 
     LaunchedEffect(isReadOnly) {
@@ -756,11 +913,28 @@ private fun DailyPlazaPosApp(
     Box(modifier = Modifier.fillMaxSize().clearFocusOnOutsideTap()) {
         Scaffold(
             topBar = {
+                val todayEpochForBanner = LocalDate.now().toEpochDay()
+                val baseExpForBanner = AppExpiryPolicy.currentBaseExpiryEpochDay(context)
+                val effExpForBanner = maxOf(baseExpForBanner, promoState.approvedExpiryEpochDay ?: -1L)
+                val bannerDaysRemaining = if (effExpForBanner > 0L) effExpForBanner - todayEpochForBanner else Long.MAX_VALUE
+                val showExpiringSoonBanner = !isReadOnly &&
+                    !promoState.isBlocked &&
+                    effExpForBanner > 0L &&
+                    bannerDaysRemaining in 0L..warningWindowDays &&
+                    promoState.status != PromoSubmissionStatus.PENDING
+                val hasTopStatusBanner = isReadOnly || showExpiringSoonBanner
                 Column(modifier = Modifier.fillMaxWidth()) {
                     if (isReadOnly) {
                         ReadOnlyModeBanner(
                             onUpdateClick = onUpdateForReadOnly,
                             contentModifier = Modifier.spotlightTarget(PosSpotlightIds.READ_ONLY_BANNER),
+                            onExtendFreeClick = onOpenPromoExtension,
+                            reason = readOnlyReason,
+                        )
+                    } else if (showExpiringSoonBanner) {
+                        ExpiringSoonBanner(
+                            daysRemaining = bannerDaysRemaining,
+                            onExtendFreeClick = onOpenPromoExtension,
                         )
                     }
                     if (!isShopScreen) {
@@ -777,7 +951,7 @@ private fun DailyPlazaPosApp(
                                 }
                             },
                             onOpenLedger = { showHisaabSheet = true },
-                            includeStatusBarInsets = !isReadOnly,
+                            includeStatusBarInsets = !hasTopStatusBanner,
                             isShopRegisterLocked = isReadOnly && !shopState.shop.isRegistered,
                             bottomContent = when (currentRoute) {
                                 AppRoute.BILLING -> {
@@ -897,9 +1071,6 @@ private fun DailyPlazaPosApp(
                 ) {
                     when (currentRoute) {
                         AppRoute.BILLING -> {
-                            LaunchedEffect(isReadOnly) {
-                                billingVm.setReadOnly(isReadOnly)
-                            }
                             BillingScreen(
                                 state = billingState,
                                 onIntent = billingVm::onIntent,
@@ -979,6 +1150,97 @@ private fun DailyPlazaPosApp(
                             onOpenPermissionsVoiceTour = if (helpGuidesEnabled) ({
                                 activeTutorialTour = PosTutorialTourId.PERMISSIONS_VOICE_AI_JOURNEY
                             }) else null,
+                            promoValidityDateLabel = run {
+                                val activeLocale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+                                val baseExp = AppExpiryPolicy.currentBaseExpiryEpochDay(context)
+                                val effExp = maxOf(baseExp, promoState.approvedExpiryEpochDay ?: -1L)
+                                if (effExp > 0L) formatPromoDate(effExp, activeLocale) else null
+                            },
+                            promoValidityIsActive = run {
+                                val todayDay = LocalDate.now().toEpochDay()
+                                val baseExp = AppExpiryPolicy.currentBaseExpiryEpochDay(context)
+                                val effExp = maxOf(baseExp, promoState.approvedExpiryEpochDay ?: -1L)
+                                effExp <= 0L || effExp >= todayDay
+                            },
+                            promoStatusLabel = run {
+                                val todayDay = LocalDate.now().toEpochDay()
+                                val baseExp = AppExpiryPolicy.currentBaseExpiryEpochDay(context)
+                                val effExp = maxOf(baseExp, promoState.approvedExpiryEpochDay ?: -1L)
+                                val isLocked = promoState.isRenewalLocked(effExp, todayDay, warningWindowDays)
+                                when {
+                                    promoState.isManualBlock -> stringResource(DesignR.string.promo_settings_status_blocked_manual)
+                                    promoState.isBlocked -> stringResource(DesignR.string.promo_settings_status_blocked)
+                                    promoState.status == PromoSubmissionStatus.PENDING -> stringResource(DesignR.string.promo_settings_status_pending)
+                                    isLocked -> {
+                                        val nextOpenDay = (effExp - warningWindowDays.coerceAtLeast(0L)).coerceAtLeast(todayDay)
+                                        val activeLocale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+                                        stringResource(
+                                            DesignR.string.promo_settings_next_window,
+                                            formatPromoDate(nextOpenDay, activeLocale),
+                                        )
+                                    }
+                                    promoState.status == PromoSubmissionStatus.REJECTED -> stringResource(DesignR.string.promo_settings_status_rejected, promoState.rejectionCount)
+                                    else -> null
+                                }
+                            },
+                            promoStatusTone = run {
+                                val todayDay = LocalDate.now().toEpochDay()
+                                val baseExp = AppExpiryPolicy.currentBaseExpiryEpochDay(context)
+                                val effExp = maxOf(baseExp, promoState.approvedExpiryEpochDay ?: -1L)
+                                val daysLeft = if (effExp > 0L) effExp - todayDay else Long.MAX_VALUE
+                                val isExpired = effExp > 0L && daysLeft < 0L
+                                val isLocked = promoState.isRenewalLocked(effExp, todayDay, warningWindowDays)
+                                when {
+                                    promoState.isBlocked && isExpired -> "error"
+                                    promoState.isBlocked -> "warning"
+                                    promoState.status == PromoSubmissionStatus.PENDING || promoState.status == PromoSubmissionStatus.REJECTED -> "warning"
+                                    isLocked -> "muted"
+                                    else -> null
+                                }
+                            },
+                            promoCardTone = run {
+                                val todayDay = LocalDate.now().toEpochDay()
+                                val baseExp = AppExpiryPolicy.currentBaseExpiryEpochDay(context)
+                                val effExp = maxOf(baseExp, promoState.approvedExpiryEpochDay ?: -1L)
+                                val daysLeft = if (effExp > 0L) effExp - todayDay else Long.MAX_VALUE
+                                val isExpired = effExp > 0L && daysLeft < 0L
+                                val isLocked = promoState.isRenewalLocked(effExp, todayDay, warningWindowDays)
+                                when {
+                                    isExpired -> "error"
+                                    promoState.isBlocked || promoState.status == PromoSubmissionStatus.REJECTED || daysLeft <= warningWindowDays -> "warning"
+                                    isLocked -> "success"
+                                    else -> "primary"
+                                }
+                            },
+                            promoActionLabel = run {
+                                val todayDay = LocalDate.now().toEpochDay()
+                                val baseExp = AppExpiryPolicy.currentBaseExpiryEpochDay(context)
+                                val effExp = maxOf(baseExp, promoState.approvedExpiryEpochDay ?: -1L)
+                                val isLocked = promoState.isRenewalLocked(effExp, todayDay, warningWindowDays)
+                                when {
+                                    promoState.isBlocked -> stringResource(DesignR.string.promo_settings_action_support)
+                                    promoState.status == PromoSubmissionStatus.PENDING -> stringResource(DesignR.string.promo_settings_action_view)
+                                    promoState.status == PromoSubmissionStatus.REJECTED -> stringResource(DesignR.string.promo_settings_action_retry)
+                                    isLocked -> stringResource(DesignR.string.promo_valid_active)
+                                    else -> stringResource(DesignR.string.promo_settings_open)
+                                }
+                            },
+                            promoActionType = run {
+                                val todayDay = LocalDate.now().toEpochDay()
+                                val baseExp = AppExpiryPolicy.currentBaseExpiryEpochDay(context)
+                                val effExp = maxOf(baseExp, promoState.approvedExpiryEpochDay ?: -1L)
+                                val isLocked = promoState.isRenewalLocked(effExp, todayDay, warningWindowDays)
+                                when {
+                                    promoState.isBlocked -> "support"
+                                    promoState.status == PromoSubmissionStatus.PENDING -> "status"
+                                    promoState.status == PromoSubmissionStatus.REJECTED -> "retry"
+                                    isLocked -> "active"
+                                    else -> "add"
+                                }
+                            },
+                            isPromoRefreshing = isPromoRefreshing,
+                            onRefreshPromoStatus = onRefreshPromoStatus,
+                            onOpenPromoExtension = onOpenPromoExtension,
                             modifier = Modifier.fillMaxSize(),
                         )
                         AppRoute.SHOP_PROFILE -> Unit
@@ -1044,7 +1306,17 @@ private fun DailyPlazaPosApp(
 
         // Interactive Step-by-Step Spotlight Coach-Mark Overlay (renders above Scaffold & DraggableVoiceFab)
         activeTutorialTour?.let { tourId ->
-            val baseSteps = buildBillingTutorialSteps(tourId)
+            val allTourSteps = buildBillingTutorialSteps(tourId)
+            val baseSteps = if (activeTutorialAutoMode) {
+                PosTutorialPrefs.filterAutoSteps(context, tourId, allTourSteps)
+            } else {
+                allTourSteps
+            }
+            if (baseSteps.isEmpty()) {
+                activeTutorialTour = null
+                activeTutorialAutoMode = false
+                return@let
+            }
             val readOnlyActionRes = tourId.readOnlyActionRes
             val steps = if (isReadOnly && readOnlyActionRes != null) {
                 val actionLabel = stringResource(readOnlyActionRes)
@@ -1068,12 +1340,15 @@ private fun DailyPlazaPosApp(
                 steps = steps,
                 registry = spotlightRegistry,
                 onComplete = {
+                    PosTutorialPrefs.markStepsSeen(context, baseSteps)
                     PosTutorialPrefs.markTourCompleted(context, tourId)
                     completedTours = completedTours + tourId
                     activeTutorialTour = null
+                    activeTutorialAutoMode = false
                     showPosToast(context, context.getString(DesignR.string.tutorial_completed_toast))
                 },
                 onDismiss = {
+                    PosTutorialPrefs.markStepsSeen(context, baseSteps)
                     when (tourId) {
                         PosTutorialTourId.BILLBOOK_BASIC_JOURNEY -> PosTutorialPrefs.markBillBookAutoTourSeen(context)
                         PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY -> PosTutorialPrefs.markCustomersAutoTourSeen(context)
@@ -1082,6 +1357,7 @@ private fun DailyPlazaPosApp(
                         else -> PosTutorialPrefs.markAutoTourSeen(context)
                     }
                     activeTutorialTour = null
+                    activeTutorialAutoMode = false
                 },
             )
         }

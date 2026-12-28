@@ -10,6 +10,11 @@ import com.dailyplazaa.pos.core.domain.ports.MediaPickerPort
 import com.dailyplazaa.pos.core.domain.ports.PerformanceMonitorPort
 import com.dailyplazaa.pos.core.domain.ports.RemoteConfigPort
 import com.dailyplazaa.pos.core.domain.ports.ShareExportPort
+import com.dailyplazaa.pos.core.domain.promo.PromoExtensionPort
+import com.dailyplazaa.pos.core.domain.promo.SocialPostReachabilityVerifier
+import com.dailyplazaa.pos.core.platform.promo.FirebasePromoExtensionAdapter
+import com.dailyplazaa.pos.core.platform.promo.HttpHeadSocialReachabilityVerifier
+import com.dailyplazaa.pos.core.platform.promo.YouTubeOEmbedReachabilityVerifier
 import com.dailyplazaa.pos.core.platform.intents.AndroidIntentShareAdapter
 import com.dailyplazaa.pos.core.platform.intents.AndroidLocationAdapter
 import com.dailyplazaa.pos.core.platform.intents.MediaStorageAdapter
@@ -21,6 +26,7 @@ import com.dailyplazaa.pos.core.platform.play.FreeEntitlementAdapter
 import com.dailyplazaa.pos.core.platform.play.PlayIntegrityAdapter
 import com.dailyplazaa.pos.core.platform.scanner.BeepSoundPlayer
 import dagger.Binds
+import dagger.multibindings.IntoSet
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
@@ -39,4 +45,7 @@ abstract class PlatformBindingsModule {
     @Binds @Singleton abstract fun bindMediaPicker(impl: MediaStorageAdapter): MediaPickerPort
     @Binds @Singleton abstract fun bindBarcodeBeep(impl: BeepSoundPlayer): BarcodeScannerPort
     @Binds @Singleton abstract fun bindLocationLookup(impl: AndroidLocationAdapter): LocationLookupPort
+    @Binds @Singleton abstract fun bindPromoExtension(impl: FirebasePromoExtensionAdapter): PromoExtensionPort
+    @Binds @IntoSet abstract fun bindYouTubeReachabilityVerifier(impl: YouTubeOEmbedReachabilityVerifier): SocialPostReachabilityVerifier
+    @Binds @IntoSet abstract fun bindHttpHeadReachabilityVerifier(impl: HttpHeadSocialReachabilityVerifier): SocialPostReachabilityVerifier
 }

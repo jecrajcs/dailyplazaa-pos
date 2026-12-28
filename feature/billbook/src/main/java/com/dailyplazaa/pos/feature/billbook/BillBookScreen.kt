@@ -63,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -376,8 +378,10 @@ private fun BillCard(
     val ext = MaterialTheme.extendedColors
     val isCancelled = bill.status == BillStatus.CANCELLED
     val isOverdue = bill.isOverdue(nowEpoch)
-    val timeLabel = remember(bill.createdAt) {
-        SimpleDateFormat("dd MMM, h:mm a", Locale.getDefault()).format(Date(bill.createdAt)).lowercase(Locale.getDefault())
+    val activeLocale = LocalContext.current.resources.configuration.locales[0] ?: Locale.getDefault()
+    val timeLabel = remember(bill.createdAt, activeLocale) {
+        val pattern = if (activeLocale.language.equals("hi", ignoreCase = true)) "dd MMMM, h:mm a" else "dd MMM, h:mm a"
+        SimpleDateFormat(pattern, activeLocale).format(Date(bill.createdAt)).lowercase(activeLocale)
     }
     val customerLabel = bill.customerName ?: stringResource(DesignR.string.walk_in_customer)
     val reminderMsg = stringResource(DesignR.string.reminder_message_template, customerLabel, bill.billNo, bill.udhaarAmt, shopName)
@@ -900,8 +904,8 @@ fun SettleDueDialog(
     onDismiss: () -> Unit,
 ) {
     val ext = MaterialTheme.extendedColors
-    var mode by remember { mutableStateOf(PaymentMode.CASH) }
-    var amountInput by remember { mutableStateOf(bill.udhaarAmt.toString()) }
+    var mode by rememberSaveable(bill.billId) { mutableStateOf(PaymentMode.CASH) }
+    var amountInput by rememberSaveable(bill.billId) { mutableStateOf(bill.udhaarAmt.toString()) }
     val rawAmount = amountInput.toIntOrNull() ?: 0
     val validAmt = rawAmount in 1..bill.udhaarAmt
     val isFull = rawAmount == bill.udhaarAmt
@@ -1230,7 +1234,7 @@ private fun ReturnSheet(
     onDismiss: () -> Unit,
 ) {
     val qtyMap = remember(bill.billId) { mutableStateMapOf<String, Int>() }
-    var refundMode by remember { mutableStateOf(if (bill.udhaarAmt > 0) RefundMode.UDHAAR_ADJUST else RefundMode.CASH) }
+    var refundMode by rememberSaveable(bill.billId) { mutableStateOf(if (bill.udhaarAmt > 0) RefundMode.UDHAAR_ADJUST else RefundMode.CASH) }
     val totalRefund = bill.items.sumOf { (qtyMap[it.billItemId] ?: 0) * it.rate }
 
     var showSheetHelp by remember { mutableStateOf(false) }

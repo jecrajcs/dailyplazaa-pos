@@ -139,6 +139,7 @@ object PosSpotlightIds {
     const val SHOP_HERO_OR_PREVIEW = "shop_hero_or_preview"
     const val SHOP_SUMMARY_CARD = "shop_summary_card"
     const val SHOP_EDIT_OR_SAVE = "shop_edit_or_save"
+    const val SETTINGS_FREE_USAGE_CARD = "settings_free_usage_card"
     const val SETTINGS_PERMISSIONS_CARD = "settings_permissions_card"
     const val SETTINGS_LANGUAGE_ROW = "settings_language_row"
     const val SETTINGS_UDHAAR_RULES = "settings_udhaar_rules"
@@ -192,6 +193,7 @@ object PosSpotlightIds {
 enum class PosTutorialTourId(
     val prefKey: String,
     @StringRes val readOnlyActionRes: Int? = null,
+    val version: Int = 1,
 ) {
     FULL_BILLING_JOURNEY("tour_full_billing", R.string.tutorial_read_only_action_billing),
     BLANK_SCREEN_ADD_BILL("tour_blank_screen_add", R.string.tutorial_read_only_action_billing),
@@ -226,6 +228,7 @@ enum class SpotlightVisualPreview {
     HISAAB_TODAY_SALES,
     HISAAB_PENDING_DUES,
     HISAAB_UNCATALOGUED_SAVE,
+    SETTINGS_FREE_USAGE_PREVIEW,
     SETTINGS_LANG_PREVIEW,
     SETTINGS_RULES_PREVIEW,
     SETTINGS_SAFETY_PREVIEW,
@@ -243,6 +246,7 @@ data class SpotlightStep(
     val preview: SpotlightVisualPreview = SpotlightVisualPreview.NONE,
     val cornerRadiusDp: Dp = 16.dp,
     val paddingDp: Dp = 6.dp,
+    val version: Int = 1,
 )
 
 @Stable
@@ -305,16 +309,19 @@ fun Modifier.spotlightTarget(
 ): Modifier = composed {
     val registry = LocalSpotlightRegistry.current
     val density = LocalDensity.current
-    val verticalMarginPx = with(density) { 64.dp.toPx() }
+    val verticalMarginPx = with(density) { 24.dp.toPx() }
+    val maxFocusHeightPx = with(density) { 240.dp.toPx() }
     val topInsetPx = with(density) { topInsetDp.toPx() }
     val bringIntoViewRequester = remember(key) { BringIntoViewRequester() }
     var lastSize by remember(key) { mutableStateOf(Size.Zero) }
-    DisposableEffect(registry, key, bringIntoViewRequester, verticalMarginPx) {
+    DisposableEffect(registry, key, bringIntoViewRequester, verticalMarginPx, maxFocusHeightPx) {
         registry?.registerBringIntoView(key) {
             val sz = lastSize
             if (sz.width > 0f && sz.height > 0f) {
+                val safeBottom = minOf(sz.height, maxFocusHeightPx)
+                val safeTop = if (sz.height > maxFocusHeightPx) 0f else -verticalMarginPx
                 bringIntoViewRequester.bringIntoView(
-                    Rect(0f, -verticalMarginPx, sz.width, sz.height + verticalMarginPx),
+                    Rect(0f, safeTop, sz.width, safeBottom),
                 )
             } else {
                 bringIntoViewRequester.bringIntoView()
@@ -369,70 +376,131 @@ object PosTutorialPrefs {
             .apply()
     }
 
-    fun hasSeenAutoTour(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_AUTO_BILLING_SEEN, false)
+    private fun seenVersion(context: Context, legacyKey: String): Int {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val verKey = "${legacyKey}_ver"
+        return if (prefs.contains(verKey)) {
+            prefs.getInt(verKey, 0)
+        } else if (prefs.getBoolean(legacyKey, false)) {
+            1
+        } else {
+            0
+        }
+    }
 
-    fun markAutoTourSeen(context: Context) {
+    private fun markVersionSeen(context: Context, legacyKey: String, version: Int) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(KEY_AUTO_BILLING_SEEN, true)
+            .putBoolean(legacyKey, true)
+            .putInt("${legacyKey}_ver", version)
             .apply()
+    }
+
+    fun hasSeenAutoTour(context: Context): Boolean =
+        seenVersion(context, KEY_AUTO_BILLING_SEEN) >= PosTutorialTourId.FULL_BILLING_JOURNEY.version
+
+    fun markAutoTourSeen(context: Context) {
+        markVersionSeen(context, KEY_AUTO_BILLING_SEEN, PosTutorialTourId.FULL_BILLING_JOURNEY.version)
     }
 
     fun hasSeenBillBookAutoTour(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_AUTO_BILLBOOK_SEEN, false)
+        seenVersion(context, KEY_AUTO_BILLBOOK_SEEN) >= PosTutorialTourId.BILLBOOK_BASIC_JOURNEY.version
 
     fun markBillBookAutoTourSeen(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_AUTO_BILLBOOK_SEEN, true)
-            .apply()
+        markVersionSeen(context, KEY_AUTO_BILLBOOK_SEEN, PosTutorialTourId.BILLBOOK_BASIC_JOURNEY.version)
     }
 
     fun hasSeenCustomersAutoTour(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_AUTO_CUSTOMERS_SEEN, false)
+        seenVersion(context, KEY_AUTO_CUSTOMERS_SEEN) >= PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY.version
 
     fun markCustomersAutoTourSeen(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_AUTO_CUSTOMERS_SEEN, true)
-            .apply()
+        markVersionSeen(context, KEY_AUTO_CUSTOMERS_SEEN, PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY.version)
     }
 
     fun hasSeenShopAutoTour(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_AUTO_SHOP_SEEN, false)
+        seenVersion(context, KEY_AUTO_SHOP_SEEN) >= PosTutorialTourId.SHOP_BASIC_JOURNEY.version
 
     fun markShopAutoTourSeen(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_AUTO_SHOP_SEEN, true)
-            .apply()
+        markVersionSeen(context, KEY_AUTO_SHOP_SEEN, PosTutorialTourId.SHOP_BASIC_JOURNEY.version)
     }
 
     fun hasSeenSettingsAutoTour(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_AUTO_SETTINGS_SEEN, false)
+        seenVersion(context, KEY_AUTO_SETTINGS_SEEN) >= PosTutorialTourId.SETTINGS_BASIC_JOURNEY.version
 
     fun markSettingsAutoTourSeen(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_AUTO_SETTINGS_SEEN, true)
-            .apply()
+        markVersionSeen(context, KEY_AUTO_SETTINGS_SEEN, PosTutorialTourId.SETTINGS_BASIC_JOURNEY.version)
+    }
+
+    private val legacyExcludedNewStepIds = setOf("set_step_free_usage")
+
+    fun seenStepVersion(
+        context: Context,
+        stepId: String,
+        legacyScreenSeen: Boolean = false,
+    ): Int {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val key = "step_ver_$stepId"
+        return when {
+            prefs.contains(key) -> prefs.getInt(key, 0)
+            legacyScreenSeen && stepId !in legacyExcludedNewStepIds -> 1
+            else -> 0
+        }
+    }
+
+    fun hasSeenStep(
+        context: Context,
+        step: SpotlightStep,
+        legacyScreenSeen: Boolean = false,
+    ): Boolean = seenStepVersion(context, step.id, legacyScreenSeen) >= step.version
+
+    fun markStepsSeen(context: Context, steps: List<SpotlightStep>) {
+        if (steps.isEmpty()) return
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        steps.forEach { step ->
+            editor.putInt("step_ver_${step.id}", step.version)
+        }
+        editor.apply()
+    }
+
+    fun hasUnseenAutoSteps(
+        context: Context,
+        tourId: PosTutorialTourId,
+        steps: List<SpotlightStep>,
+    ): Boolean {
+        val legacySeen = isLegacyAutoTourSeen(context, tourId)
+        return steps.any { !hasSeenStep(context, it, legacySeen) }
+    }
+
+    fun isLegacyAutoTourSeen(context: Context, tourId: PosTutorialTourId): Boolean = when (tourId) {
+        PosTutorialTourId.BILLBOOK_BASIC_JOURNEY -> hasSeenBillBookAutoTour(context)
+        PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY -> hasSeenCustomersAutoTour(context)
+        PosTutorialTourId.SHOP_BASIC_JOURNEY -> hasSeenShopAutoTour(context)
+        PosTutorialTourId.SETTINGS_BASIC_JOURNEY -> hasSeenSettingsAutoTour(context)
+        else -> hasSeenAutoTour(context)
+    }
+
+    fun filterAutoSteps(
+        context: Context,
+        tourId: PosTutorialTourId,
+        baseSteps: List<SpotlightStep>,
+    ): List<SpotlightStep> {
+        val legacySeen = isLegacyAutoTourSeen(context, tourId)
+        val unseen = baseSteps.filter { !hasSeenStep(context, it, legacySeen) }
+        if (unseen.isEmpty()) return emptyList()
+        val cap = if (legacySeen) 2 else 3
+        return unseen.take(cap)
     }
 
     fun isTourCompleted(context: Context, tourId: PosTutorialTourId): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(tourId.prefKey, false)
+        seenVersion(context, tourId.prefKey) >= tourId.version
 
     fun markTourCompleted(context: Context, tourId: PosTutorialTourId) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(tourId.prefKey, true)
+            .putInt("${tourId.prefKey}_ver", tourId.version)
             .putBoolean(KEY_AUTO_BILLING_SEEN, true)
+            .putInt("${KEY_AUTO_BILLING_SEEN}_ver", PosTutorialTourId.FULL_BILLING_JOURNEY.version)
             .apply()
     }
 }
@@ -726,6 +794,17 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
             ),
         )
         PosTutorialTourId.SETTINGS_BASIC_JOURNEY -> listOf(
+            SpotlightStep(
+                id = "set_step_free_usage",
+                targetKey = PosSpotlightIds.SETTINGS_FREE_USAGE_CARD,
+                badge = stringResource(R.string.tutorial_set_free_badge),
+                title = stringResource(R.string.tutorial_set_free_title),
+                description = stringResource(R.string.tutorial_set_free_desc),
+                tip = stringResource(R.string.tutorial_set_free_tip),
+                icon = PosIcons.BadgeCheck,
+                preview = SpotlightVisualPreview.SETTINGS_FREE_USAGE_PREVIEW,
+                cornerRadiusDp = 20.dp,
+            ),
             SpotlightStep(
                 id = "set_step_perms",
                 targetKey = PosSpotlightIds.SETTINGS_PERMISSIONS_CARD,
@@ -1257,8 +1336,7 @@ fun PosSpotlightOverlay(
     LaunchedEffect(step.id) {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
-        registry.bringIntoView(step.targetKey)
-        delay(140)
+        delay(80)
         registry.bringIntoView(step.targetKey)
     }
     LaunchedEffect(step.id, speaker.autoReadEnabled) {
@@ -1829,6 +1907,7 @@ private fun SpotlightCheckoutPreviewStrip(preview: SpotlightVisualPreview) {
                 SpotlightVisualPreview.HISAAB_TODAY_SALES -> R.string.tutorial_hisaab_preview_sales_note
                 SpotlightVisualPreview.HISAAB_PENDING_DUES -> R.string.tutorial_hisaab_preview_dues_note
                 SpotlightVisualPreview.HISAAB_UNCATALOGUED_SAVE -> R.string.tutorial_hisaab_preview_uncat_note
+                SpotlightVisualPreview.SETTINGS_FREE_USAGE_PREVIEW -> R.string.tutorial_set_preview_free_note
                 SpotlightVisualPreview.SETTINGS_LANG_PREVIEW -> R.string.tutorial_set_preview_lang_note
                 SpotlightVisualPreview.SETTINGS_RULES_PREVIEW -> R.string.tutorial_set_preview_rules_note
                 SpotlightVisualPreview.SETTINGS_SAFETY_PREVIEW -> R.string.tutorial_set_preview_safety_note
@@ -1994,6 +2073,17 @@ private fun SpotlightCheckoutPreviewStrip(preview: SpotlightVisualPreview) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         PreviewPayChip(stringResource(R.string.hisaab_save_one_tap), MaterialTheme.colorScheme.primary, Color.White, Modifier.weight(1f))
+                    }
+                }
+                SpotlightVisualPreview.SETTINGS_FREE_USAGE_PREVIEW -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PreviewPayChip(stringResource(R.string.tutorial_set_free_chip_active), ext.successContainer, ext.successDark, Modifier.weight(1f))
+                        PreviewPayChip(stringResource(R.string.tutorial_set_free_chip_add), MaterialTheme.colorScheme.primary, Color.White, Modifier.weight(1f))
+                        PreviewPayChip(stringResource(R.string.tutorial_set_free_chip_refresh), ext.warningContainer, ext.warningDark, Modifier.weight(1f))
+                        PreviewPayChip(stringResource(R.string.tutorial_set_free_chip_support), MaterialTheme.colorScheme.errorContainer, ext.errorDark, Modifier.weight(1f))
                     }
                 }
                 SpotlightVisualPreview.SETTINGS_LANG_PREVIEW -> {

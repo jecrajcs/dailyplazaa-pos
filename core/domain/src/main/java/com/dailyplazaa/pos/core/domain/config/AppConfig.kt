@@ -21,7 +21,7 @@ data class AppConfig(
 data class LifecycleConfig(
     val minSupportedVersionCode: Long = 1L,
     val forceLockAll: Boolean = false,
-    val warningWindowDays: Long = 5L,
+    val warningWindowDays: Long = 7L,
     val defaultExpiryDays: Long = 30L,
     val versionPolicies: Map<Int, VersionPolicy> = emptyMap(),
 )

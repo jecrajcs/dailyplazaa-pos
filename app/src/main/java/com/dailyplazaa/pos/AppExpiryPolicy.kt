@@ -6,6 +6,8 @@ import com.dailyplazaa.pos.core.domain.config.AppConfig
 import com.dailyplazaa.pos.core.domain.config.AppConfigEvaluator
 import com.dailyplazaa.pos.core.domain.config.LifecycleDecision
 import com.dailyplazaa.pos.core.domain.config.LifecyclePersistedState
+import com.dailyplazaa.pos.core.domain.promo.PromoExtensionState
+import com.dailyplazaa.pos.core.domain.promo.PromoSubmissionStatus
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -25,7 +27,28 @@ sealed interface StartupGateState {
     data class Expired(
         val expiryDateFormatted: String,
         val isYesterday: Boolean = false,
+        val reason: ReadOnlyReason = ReadOnlyReason.FreeUsageEnded(
+            endedDateFormatted = expiryDateFormatted,
+            isBlocked = false,
+            isManualBlock = false,
+        ),
     ) : StartupGateState
+}
+
+/**
+ * Separates APK version deprecation (Play Store update) from free monthly usage expiry
+ * (Promo extension / Support), while both share one unified Read-Only Mode across ViewModels.
+ */
+sealed interface ReadOnlyReason {
+    data class FreeUsageEnded(
+        val endedDateFormatted: String,
+        val isBlocked: Boolean,
+        val isManualBlock: Boolean,
+    ) : ReadOnlyReason
+
+    data class VersionExpired(
+        val expiredDateFormatted: String,
+    ) : ReadOnlyReason
 }
 
 /**
@@ -42,6 +65,12 @@ object AppExpiryPolicy {
     private const val KEY_MAX_SEEN_EPOCH_DAY = "max_seen_epoch_day"
 
     const val OFFLINE_TIMEOUT_MS = 2000L
+    private const val PENDING_OFFLINE_SYNC_LIMIT_DAYS = 7L
+
+    fun currentBaseExpiryEpochDay(context: Context): Long {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getLong(KEY_EXPIRY_EPOCH_DAY, -1L)
+    }
 
     fun evaluate(
         context: Context,
@@ -49,6 +78,7 @@ object AppExpiryPolicy {
         appConfig: AppConfig,
         legacyRemoteAnchorEpochDay: Long = 0L,
         today: LocalDate = LocalDate.now(),
+        promoState: PromoExtensionState = PromoExtensionState(),
     ): StartupGateState {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val persisted = LifecyclePersistedState(
@@ -85,26 +115,69 @@ object AppExpiryPolicy {
                 "expiry=$expiryDate decision=${evaluation.decision}",
         )
 
-        return when (val decision = evaluation.decision) {
-            LifecycleDecision.Allowed -> StartupGateState.Allowed
-            is LifecycleDecision.ForceUpdate -> StartupGateState.ForceUpdate(
+        val decision = evaluation.decision
+        if (decision is LifecycleDecision.ForceUpdate) {
+            return StartupGateState.ForceUpdate(
                 minVersionCode = decision.minVersionCode,
                 currentVersionCode = decision.currentVersionCode,
                 isForceLocked = decision.isForceLocked,
             )
-            is LifecycleDecision.ExpiringSoon -> StartupGateState.ExpiringSoon(
-                daysRemaining = decision.daysRemaining,
-                expiryDateFormatted = formatDate(LocalDate.ofEpochDay(decision.expiryEpochDay), context),
-            )
-            is LifecycleDecision.Expired -> StartupGateState.Expired(
-                expiryDateFormatted = formatDate(LocalDate.ofEpochDay(decision.expiryEpochDay), context),
-                isYesterday = decision.isYesterday,
+        }
+
+        val effectiveTodayEpochDay = evaluation.effectiveTodayEpochDay
+        val approvedExpiry = promoState.approvedExpiryEpochDay ?: -1L
+        val effectiveExpiryEpochDay = maxOf(updated.expiryEpochDay, approvedExpiry)
+        val daysRemaining = effectiveExpiryEpochDay - effectiveTodayEpochDay
+        val warningWindowDays = appConfig.lifecycle.warningWindowDays.coerceAtLeast(0L)
+
+        if (daysRemaining >= 0L) {
+            return if (daysRemaining <= warningWindowDays) {
+                StartupGateState.ExpiringSoon(
+                    daysRemaining = daysRemaining,
+                    expiryDateFormatted = formatDate(LocalDate.ofEpochDay(effectiveExpiryEpochDay), context),
+                )
+            } else {
+                StartupGateState.Allowed
+            }
+        }
+
+        // Expired: allow provisional access while PENDING (0-strike 1st submission, 7-day online sync guard)
+        // or during the same calendar day a rejection arrived (never cut off mid-day billing).
+        val pendingGraceActive = promoState.status == PromoSubmissionStatus.PENDING &&
+            promoState.graceAllowedForPending &&
+            !promoState.isBlocked &&
+            (effectiveTodayEpochDay - promoState.lastSyncedEpochDay) <= PENDING_OFFLINE_SYNC_LIMIT_DAYS
+        val sameDayRejectGrace = promoState.status == PromoSubmissionStatus.REJECTED &&
+            promoState.graceAllowedForPending &&
+            !promoState.isBlocked &&
+            promoState.rejectedEffectiveEpochDay == effectiveTodayEpochDay
+
+        if (pendingGraceActive || sameDayRejectGrace) {
+            return StartupGateState.Allowed
+        }
+
+        val formattedEnd = formatDate(LocalDate.ofEpochDay(effectiveExpiryEpochDay), context)
+        val hasPinnedVersionExpiry = !appConfig.lifecycle.versionPolicies[currentVersionCode]?.expiryDateIso.isNullOrBlank()
+        val readOnlyReason = if (hasPinnedVersionExpiry && approvedExpiry < updated.expiryEpochDay) {
+            ReadOnlyReason.VersionExpired(expiredDateFormatted = formattedEnd)
+        } else {
+            ReadOnlyReason.FreeUsageEnded(
+                endedDateFormatted = formattedEnd,
+                isBlocked = promoState.isBlocked,
+                isManualBlock = promoState.isManualBlock,
             )
         }
+
+        return StartupGateState.Expired(
+            expiryDateFormatted = formattedEnd,
+            isYesterday = daysRemaining == -1L,
+            reason = readOnlyReason,
+        )
     }
 
     private fun formatDate(date: LocalDate, context: Context): String {
         val locale = context.resources.configuration.locales[0] ?: Locale.forLanguageTag("hi")
-        return date.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale))
+        val pattern = if (locale.language.equals("hi", ignoreCase = true)) "d MMMM yyyy" else "d MMM yyyy"
+        return date.format(DateTimeFormatter.ofPattern(pattern, locale))
     }
 }

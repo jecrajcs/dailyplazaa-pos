@@ -217,6 +217,12 @@ class ShopViewModel @Inject constructor(
                 .flowOn(Dispatchers.Default)
                 .collect { snap ->
                     _uiState.update { state ->
+                        val wasWiped = state.shop.isRegistered && !snap.shop.isRegistered
+                        if (wasWiped) {
+                            listOfNotNull(state.shop.photoPath, state.draftPhotoPath)
+                                .distinct()
+                                .forEach { path -> runCatching { java.io.File(path).delete() } }
+                        }
                         state.copy(
                             shop = snap.shop,
                             catalog = snap.catalog,
@@ -233,12 +239,38 @@ class ShopViewModel @Inject constructor(
                             avgBill = snap.avgBill,
                             totalDiscount = snap.totalDiscount,
                             profit = snap.profit,
-                            draftCity = if (state.locationClearedTick > 0) state.draftCity else state.draftCity.ifBlank { snap.shop.address.city },
-                            draftState = if (state.locationClearedTick > 0) state.draftState else state.draftState.ifBlank { snap.shop.address.state },
-                            draftPincode = if (state.locationClearedTick > 0) state.draftPincode else state.draftPincode.ifBlank { snap.shop.address.pincode },
-                            draftLatitude = if (state.locationClearedTick > 0) state.draftLatitude else (state.draftLatitude ?: snap.shop.latitude),
-                            draftLongitude = if (state.locationClearedTick > 0) state.draftLongitude else (state.draftLongitude ?: snap.shop.longitude),
-                            draftPhotoPath = state.draftPhotoPath ?: if (snap.shop.isRegistered) snap.shop.photoPath else null,
+                            editingProfile = if (wasWiped) false else state.editingProfile,
+                            locationClearedTick = if (wasWiped) 0 else state.locationClearedTick,
+                            draftCity = when {
+                                wasWiped -> ""
+                                state.locationClearedTick > 0 -> state.draftCity
+                                else -> state.draftCity.ifBlank { snap.shop.address.city }
+                            },
+                            draftState = when {
+                                wasWiped -> ""
+                                state.locationClearedTick > 0 -> state.draftState
+                                else -> state.draftState.ifBlank { snap.shop.address.state }
+                            },
+                            draftPincode = when {
+                                wasWiped -> ""
+                                state.locationClearedTick > 0 -> state.draftPincode
+                                else -> state.draftPincode.ifBlank { snap.shop.address.pincode }
+                            },
+                            draftLatitude = when {
+                                wasWiped -> null
+                                state.locationClearedTick > 0 -> state.draftLatitude
+                                else -> state.draftLatitude ?: snap.shop.latitude
+                            },
+                            draftLongitude = when {
+                                wasWiped -> null
+                                state.locationClearedTick > 0 -> state.draftLongitude
+                                else -> state.draftLongitude ?: snap.shop.longitude
+                            },
+                            draftPhotoPath = if (wasWiped) {
+                                null
+                            } else {
+                                state.draftPhotoPath ?: if (snap.shop.isRegistered) snap.shop.photoPath else null
+                            },
                         )
                     }
                 }

@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -84,6 +85,8 @@ fun StartupGateBlockScreen(
     secondaryLabel: String? = null,
     onPrimaryClick: () -> Unit,
     onSecondaryClick: (() -> Unit)? = null,
+    tertiaryLabel: String? = null,
+    onTertiaryClick: (() -> Unit)? = null,
 ) {
     val ext = MaterialTheme.extendedColors
     val badgeBg = if (isWarning) ext.warningContainer else MaterialTheme.colorScheme.errorContainer
@@ -172,6 +175,21 @@ fun StartupGateBlockScreen(
                     )
                 }
             }
+            if (tertiaryLabel != null && onTertiaryClick != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onTertiaryClick,
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Text(
+                        text = tertiaryLabel,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+            }
         }
 
         // Floating top-right Skip button (takes zero space from centered content)
@@ -208,6 +226,7 @@ fun StartupGateBlockScreen(
 fun StartupGateHost(
     state: StartupGateState,
     onContinueAnyway: () -> Unit,
+    onExtendFreeClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -241,6 +260,8 @@ fun StartupGateHost(
             secondaryLabel = stringResource(DesignR.string.gate_continue_later_cta),
             onPrimaryClick = { openPlayStoreForUpdate(context) },
             onSecondaryClick = onContinueAnyway,
+            tertiaryLabel = if (onExtendFreeClick != null) stringResource(DesignR.string.promo_extend_free_cta) else null,
+            onTertiaryClick = onExtendFreeClick,
         )
         StartupGateState.Checking -> StartupCheckingLoaderScreen()
         StartupGateState.Allowed -> content()
@@ -323,8 +344,33 @@ fun ReadOnlyModeBanner(
     onUpdateClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentModifier: Modifier = Modifier,
+    onExtendFreeClick: (() -> Unit)? = null,
+    reason: ReadOnlyReason? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val usageReason = reason as? ReadOnlyReason.FreeUsageEnded
+    val isUsageEnded = usageReason != null
+    val isUsageBlocked = usageReason?.isBlocked == true
+
+    val titleText = when {
+        isUsageEnded -> stringResource(DesignR.string.read_only_usage_banner_title)
+        else -> stringResource(DesignR.string.read_only_banner_title)
+    }
+    val descText = when {
+        isUsageBlocked -> stringResource(DesignR.string.read_only_usage_blocked_desc)
+        isUsageEnded -> stringResource(DesignR.string.read_only_usage_banner_desc)
+        else -> stringResource(DesignR.string.read_only_banner_desc)
+    }
+    val ctaText = when {
+        isUsageBlocked -> stringResource(DesignR.string.promo_support_short_cta)
+        isUsageEnded -> stringResource(DesignR.string.promo_settings_open)
+        else -> stringResource(DesignR.string.read_only_update_cta)
+    }
+    val ctaAction: () -> Unit = when {
+        isUsageEnded && onExtendFreeClick != null -> onExtendFreeClick
+        else -> onUpdateClick
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -354,14 +400,14 @@ fun ReadOnlyModeBanner(
                     ) { expanded = !expanded },
             ) {
                 Text(
-                    text = stringResource(DesignR.string.read_only_banner_title),
+                    text = titleText,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = Color(0xFF92400E),
                     maxLines = if (expanded) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(DesignR.string.read_only_banner_desc),
+                    text = descText,
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF92400E),
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
@@ -369,7 +415,7 @@ fun ReadOnlyModeBanner(
                 )
             }
             Button(
-                onClick = onUpdateClick,
+                onClick = ctaAction,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -378,7 +424,7 @@ fun ReadOnlyModeBanner(
                 ),
             ) {
                 Text(
-                    text = stringResource(DesignR.string.read_only_update_cta),
+                    text = ctaText,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 )
             }
@@ -388,6 +434,71 @@ fun ReadOnlyModeBanner(
                 .fillMaxWidth()
                 .height(1.dp)
                 .background(Color(0xFFF59E0B)),
+        )
+    }
+}
+
+
+@Composable
+fun ExpiringSoonBanner(
+    daysRemaining: Long,
+    onExtendFreeClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = when {
+        daysRemaining <= 0L -> stringResource(DesignR.string.expiring_banner_today)
+        daysRemaining == 1L -> stringResource(DesignR.string.expiring_banner_one_day)
+        else -> stringResource(DesignR.string.expiring_banner_days, daysRemaining.toInt())
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color(0xFFFFFBEB))
+            .statusBarsPadding()
+            .clickable(onClick = onExtendFreeClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = Color(0xFFB45309),
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = Color(0xFF92400E),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = onExtendFreeClick,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFD97706),
+                    contentColor = Color.White,
+                ),
+            ) {
+                Text(
+                    text = stringResource(DesignR.string.promo_settings_open),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    maxLines = 1,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color(0xFFFDE68A)),
         )
     }
 }

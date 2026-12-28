@@ -1869,18 +1869,26 @@ private fun CustomerOtpVerifySheet(
 @Composable
 private fun formatLastVisitText(epochMs: Long?): String {
     if (epochMs == null || epochMs <= 0L) return stringResource(DesignR.string.customers_no_visits)
+    val activeLocale = LocalContext.current.resources.configuration.locales[0] ?: Locale.getDefault()
     val diffMs = (System.currentTimeMillis() - epochMs).coerceAtLeast(0L)
     val days = (diffMs / 86_400_000L).toInt()
     return when {
         days <= 0 -> {
-            val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(epochMs))
+            val timeStr = SimpleDateFormat("hh:mm a", activeLocale).format(Date(epochMs))
             stringResource(DesignR.string.customers_visit_today, timeStr)
         }
         days == 1 -> stringResource(DesignR.string.customers_visit_yesterday)
         days < 30 -> stringResource(DesignR.string.customers_visit_days_ago, days)
-        else -> SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date(epochMs))
+        else -> {
+            val pattern = if (activeLocale.language.equals("hi", ignoreCase = true)) "dd MMMM" else "dd MMM"
+            SimpleDateFormat(pattern, activeLocale).format(Date(epochMs))
+        }
     }
 }
 
-private fun formatShortDate(epochMs: Long): String =
-    SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(epochMs))
+@Composable
+private fun formatShortDate(epochMs: Long): String {
+    val activeLocale = LocalContext.current.resources.configuration.locales[0] ?: Locale.getDefault()
+    val pattern = if (activeLocale.language.equals("hi", ignoreCase = true)) "dd MMMM, hh:mm a" else "dd MMM, hh:mm a"
+    return SimpleDateFormat(pattern, activeLocale).format(Date(epochMs))
+}

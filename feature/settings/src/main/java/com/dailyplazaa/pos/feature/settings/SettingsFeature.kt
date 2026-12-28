@@ -1,5 +1,11 @@
 package com.dailyplazaa.pos.feature.settings
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,11 +20,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Wifi
@@ -46,16 +55,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
+import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
 import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
@@ -213,6 +225,16 @@ fun SettingsScreen(
     onOpenTutorials: (() -> Unit)? = null,
     onOpenOverdueTour: (() -> Unit)? = null,
     onOpenPermissionsVoiceTour: (() -> Unit)? = null,
+    promoValidityDateLabel: String? = null,
+    promoValidityIsActive: Boolean = true,
+    promoStatusLabel: String? = null,
+    promoStatusTone: String? = null,
+    promoCardTone: String = "primary",
+    promoActionLabel: String? = null,
+    promoActionType: String = "add",
+    isPromoRefreshing: Boolean = false,
+    onRefreshPromoStatus: (() -> Unit)? = null,
+    onOpenPromoExtension: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val ext = MaterialTheme.extendedColors
@@ -228,6 +250,159 @@ fun SettingsScreen(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (onOpenPromoExtension != null) {
+            item {
+                val statusColor = when (promoStatusTone) {
+                    "error" -> ext.errorDark
+                    "warning" -> ext.warningDark
+                    "success" -> ext.successDark
+                    else -> ext.onSurfaceSecondary
+                }
+                val cardBg = when (promoCardTone) {
+                    "error" -> MaterialTheme.colorScheme.errorContainer
+                    "warning" -> ext.warningContainer
+                    "success" -> ext.successContainer
+                    else -> MaterialTheme.colorScheme.primaryContainer
+                }
+                val cardBorder = when (promoCardTone) {
+                    "error" -> ext.errorBorder
+                    "warning" -> ext.warningBorder
+                    "success" -> ext.successBorder
+                    else -> ext.primaryBorder
+                }
+                val accentColor = when (promoCardTone) {
+                    "error" -> ext.errorDark
+                    "warning" -> ext.warningDark
+                    "success" -> ext.successDark
+                    else -> MaterialTheme.colorScheme.primary
+                }
+                val actionIcon = when (promoActionType) {
+                    "retry", "status" -> PosIcons.RotateCcw
+                    "support" -> Icons.Outlined.Email
+                    "active" -> PosIcons.CircleCheck
+                    else -> Icons.Rounded.Add
+                }
+                val isCalmBadge = promoActionType == "active" 
+                Surface(
+                    onClick = onOpenPromoExtension,
+                    shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, cardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .spotlightTarget(PosSpotlightIds.SETTINGS_FREE_USAGE_CARD),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(DailyPlazaRadii.lg),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, cardBorder),
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CardGiftcard,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.promo_settings_title),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!promoValidityDateLabel.isNullOrBlank()) {
+                                Text(
+                                    text = stringResource(
+                                        if (promoValidityIsActive) DesignR.string.promo_settings_free_till else DesignR.string.promo_settings_ended_on,
+                                        promoValidityDateLabel,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = when {
+                                        !promoValidityIsActive -> ext.errorDark
+                                        promoCardTone == "warning" -> ext.onSurfaceSecondary
+                                        else -> ext.successDark
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (!promoStatusLabel.isNullOrBlank()) {
+                                Text(
+                                    text = promoStatusLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = statusColor,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        val isInPlaceRefresh = promoActionType == "status" && onRefreshPromoStatus != null
+                        val spinAngle = if (isInPlaceRefresh && isPromoRefreshing) {
+                            val infinite = rememberInfiniteTransition(label = "promoRefreshSpin")
+                            val angle by infinite.animateFloat(
+                                initialValue = 0f,
+                                targetValue = -360f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(durationMillis = 850, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Restart,
+                                ),
+                                label = "promoRefreshAngle",
+                            )
+                            angle
+                        } else {
+                            0f
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            color = if (isCalmBadge) MaterialTheme.colorScheme.surface else accentColor,
+                            border = if (isCalmBadge) BorderStroke(1.dp, ext.successBorder) else null,
+                            modifier = if (isInPlaceRefresh) {
+                                Modifier.clickable(enabled = !isPromoRefreshing) { onRefreshPromoStatus?.invoke() }
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = actionIcon,
+                                    contentDescription = null,
+                                    tint = if (isCalmBadge) ext.successDark else Color.White,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .graphicsLayer { rotationZ = spinAngle },
+                                )
+                                Text(
+                                    text = promoActionLabel ?: stringResource(DesignR.string.promo_settings_open),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = if (isCalmBadge) ext.successDark else Color.White,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Section 1 — Preferences (first & most important, header outside card)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

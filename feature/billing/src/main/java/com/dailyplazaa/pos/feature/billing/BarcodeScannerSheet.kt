@@ -55,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,7 +131,7 @@ fun BarcodeScannerSheet(
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
     var activeProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var cameraError by remember { mutableStateOf<String?>(null) }
-    var manualBarcode by remember { mutableStateOf("") }
+    var manualBarcode by rememberSaveable { mutableStateOf("") }
     var lastDecoded by remember { mutableStateOf<String?>(null) }
     val scanInFlight = remember { AtomicBoolean(false) }
 
