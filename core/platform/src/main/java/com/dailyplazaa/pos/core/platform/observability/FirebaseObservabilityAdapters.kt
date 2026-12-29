@@ -118,6 +118,11 @@ class FirebaseAnalyticsAdapter @Inject constructor(
         logEvent("barcode_scanned", mapOf("found" to if (found) "true" else "false"))
     }
 
+    override fun logBarcodeLookupResult(barcode: String, hit: Boolean, reason: String) {
+        val eventName = if (hit) "barcode_lookup_hit" else "barcode_lookup_miss"
+        logEvent(eventName, mapOf("barcode" to barcode.take(32), "reason" to reason.take(32)))
+    }
+
     private fun logEvent(name: String, params: Map<String, String>) {
         if (BuildConfig.DEBUG) return
         val instance = analytics ?: return

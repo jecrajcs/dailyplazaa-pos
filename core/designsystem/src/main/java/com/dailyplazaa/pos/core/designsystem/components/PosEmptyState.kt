@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,9 +34,9 @@ fun PosEmptyState(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
-    iconTint: Color = MaterialTheme.colorScheme.primary,
-    iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    iconBorderColor: Color = MaterialTheme.extendedColors.primaryBorder,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconContainerColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+    iconBorderColor: Color = Color.Transparent,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     Column(
@@ -47,10 +47,9 @@ fun PosEmptyState(
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
         Surface(
-            shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+            shape = CircleShape,
             color = iconContainerColor,
-            border = BorderStroke(1.dp, iconBorderColor),
-            modifier = Modifier.size(58.dp),
+            modifier = Modifier.size(64.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

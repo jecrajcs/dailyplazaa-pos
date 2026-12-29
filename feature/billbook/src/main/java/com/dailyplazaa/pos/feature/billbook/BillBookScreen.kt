@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,10 +23,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import com.dailyplazaa.pos.core.designsystem.components.PosEmptyState
 import com.dailyplazaa.pos.core.designsystem.components.PosFilterChip
 import com.dailyplazaa.pos.core.designsystem.components.PosFilterChipTone
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
+import com.dailyplazaa.pos.core.designsystem.components.ProductThumbnail
 import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
 import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
@@ -83,16 +88,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSearchTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
 import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
-import com.dailyplazaa.pos.core.designsystem.components.PosSheetCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetQuietCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetScaffold
 import com.dailyplazaa.pos.core.designsystem.components.PosQuantityStepper
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
 import com.dailyplazaa.pos.core.domain.model.Bill
+import com.dailyplazaa.pos.core.domain.model.CatalogItem
 import com.dailyplazaa.pos.core.domain.model.BillStatus
 import com.dailyplazaa.pos.core.domain.model.PaymentMode
 import com.dailyplazaa.pos.core.domain.model.RefundMode
@@ -108,58 +117,102 @@ fun BillBookTopFilterHeader(
     state: BillBookUiState,
     onIntent: (BillBookIntent) -> Unit,
     onOpenReceiptReturnTour: (() -> Unit)? = null,
+    onNewBill: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp)
-            .spotlightTarget(PosSpotlightIds.BILLBOOK_FILTER_ROW),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PosFilterChip(
-            label = stringResource(DesignR.string.filter_all, state.allCount),
-            active = state.filter == BillFilter.ALL,
-            tone = PosFilterChipTone.NEUTRAL,
-            onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.ALL)) },
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PosSearchTextField(
+                value = state.searchQuery,
+                onValueChange = { onIntent(BillBookIntent.SetSearch(it)) },
+                label = stringResource(DesignR.string.billbook_search_hint),
+                compactHeight = 48.dp,
+                modifier = Modifier.weight(1f),
+            )
+            if (onNewBill != null) {
+                Button(
+                    onClick = onNewBill,
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(DesignR.string.billbook_new_bill_short),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .spotlightTarget(PosSpotlightIds.BILLBOOK_FILTER_ROW),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+        Row(
             modifier = Modifier
                 .weight(1f)
-                .testTag(PosTestTags.BILLBOOK_FILTER_ALL),
-        )
-        PosFilterChip(
-            label = stringResource(DesignR.string.filter_credit, state.creditCount),
-            active = state.filter == BillFilter.CREDIT,
-            tone = PosFilterChipTone.ERROR,
-            onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.CREDIT)) },
-            modifier = Modifier
-                .weight(1f)
-                .testTag(PosTestTags.BILLBOOK_FILTER_CREDIT),
-        )
-        PosFilterChip(
-            label = stringResource(DesignR.string.filter_cash, state.cashCount),
-            active = state.filter == BillFilter.CASH,
-            tone = PosFilterChipTone.SUCCESS,
-            onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.CASH)) },
-            modifier = Modifier
-                .weight(1f)
-                .testTag(PosTestTags.BILLBOOK_FILTER_CASH),
-        )
-        PosFilterChip(
-            label = stringResource(DesignR.string.filter_upi, state.upiCount),
-            active = state.filter == BillFilter.UPI,
-            tone = PosFilterChipTone.PRIMARY,
-            onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.UPI)) },
-            modifier = Modifier
-                .weight(1f)
-                .testTag(PosTestTags.BILLBOOK_FILTER_UPI),
-        )
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PosFilterChip(
+                label = stringResource(DesignR.string.filter_all, 0).substringBefore(" (").trim(),
+                active = state.filter == BillFilter.ALL,
+                tone = PosFilterChipTone.NEUTRAL,
+                onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.ALL)) },
+                modifier = Modifier.testTag(PosTestTags.BILLBOOK_FILTER_ALL),
+            )
+            PosFilterChip(
+                label = stringResource(DesignR.string.filter_credit, 0).substringBefore(" (").trim(),
+                count = state.creditCount,
+                active = state.filter == BillFilter.CREDIT,
+                tone = PosFilterChipTone.ERROR,
+                onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.CREDIT)) },
+                modifier = Modifier.testTag(PosTestTags.BILLBOOK_FILTER_CREDIT),
+            )
+            PosFilterChip(
+                label = stringResource(DesignR.string.filter_cash, 0).substringBefore(" (").trim(),
+                count = state.cashCount,
+                active = state.filter == BillFilter.CASH,
+                tone = PosFilterChipTone.SUCCESS,
+                onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.CASH)) },
+                modifier = Modifier.testTag(PosTestTags.BILLBOOK_FILTER_CASH),
+            )
+            PosFilterChip(
+                label = stringResource(DesignR.string.filter_upi, 0).substringBefore(" (").trim(),
+                count = state.upiCount,
+                active = state.filter == BillFilter.UPI,
+                tone = PosFilterChipTone.INFO,
+                onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.UPI)) },
+                modifier = Modifier.testTag(PosTestTags.BILLBOOK_FILTER_UPI),
+            )
+        }
         if (onOpenReceiptReturnTour != null) {
             PosSheetHelpButton(
                 expanded = false,
                 onToggle = onOpenReceiptReturnTour,
             )
+        }
         }
     }
 }
@@ -171,6 +224,7 @@ fun BillBookScreen(
     modifier: Modifier = Modifier,
     onOpenTutorials: (() -> Unit)? = null,
     onOpenReceiptReturnTour: (() -> Unit)? = null,
+    onNewBill: (() -> Unit)? = null,
     showTopFilterHeader: Boolean = true,
     isReadOnly: Boolean = false,
     onReadOnlyBlocked: (String) -> Unit = {},
@@ -199,6 +253,7 @@ fun BillBookScreen(
                         state = state,
                         onIntent = onIntent,
                         onOpenReceiptReturnTour = onOpenReceiptReturnTour,
+                        onNewBill = onNewBill,
                     )
                     HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 }
@@ -214,85 +269,146 @@ fun BillBookScreen(
                 BillFilter.UPI -> PosIcons.QrCode
             }
             val emptyTint = when (state.filter) {
-                BillFilter.ALL, BillFilter.UPI -> MaterialTheme.colorScheme.primary
+                BillFilter.ALL -> MaterialTheme.colorScheme.onSurfaceVariant
+                BillFilter.UPI -> ext.info
                 BillFilter.CREDIT -> ext.errorDark
                 BillFilter.CASH -> ext.successDark
             }
             val emptyContainer = when (state.filter) {
-                BillFilter.ALL, BillFilter.UPI -> MaterialTheme.colorScheme.primaryContainer
+                BillFilter.ALL -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                BillFilter.UPI -> ext.infoContainer
                 BillFilter.CREDIT -> MaterialTheme.colorScheme.errorContainer
                 BillFilter.CASH -> ext.successContainer
             }
             val emptyBorder = when (state.filter) {
-                BillFilter.ALL, BillFilter.UPI -> ext.primaryBorder
-                BillFilter.CREDIT -> ext.errorBorder
-                BillFilter.CASH -> ext.successBorder
+                BillFilter.ALL -> Color.Transparent
+                BillFilter.UPI -> Color.Transparent
+                BillFilter.CREDIT -> Color.Transparent
+                BillFilter.CASH -> Color.Transparent
             }
-            PosEmptyState(
-                icon = emptyIcon,
-                title = stringResource(DesignR.string.empty_bills_title),
-                subtitle = stringResource(DesignR.string.empty_bills_subtitle),
-                iconTint = emptyTint,
-                iconContainerColor = emptyContainer,
-                iconBorderColor = emptyBorder,
-                modifier = Modifier.weight(1f),
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+            val isFilteredEmpty = state.allBills.isNotEmpty() && (state.filter != BillFilter.ALL || state.searchQuery.isNotBlank())
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                PosEmptyState(
+                    icon = emptyIcon,
+                    title = stringResource(
+                        if (isFilteredEmpty) DesignR.string.bills_filter_empty_title
+                        else DesignR.string.empty_bills_title,
+                    ),
+                    subtitle = stringResource(
+                        if (isFilteredEmpty) DesignR.string.bills_filter_empty_subtitle
+                        else DesignR.string.empty_bills_subtitle,
+                    ),
+                    iconTint = emptyTint,
+                    iconContainerColor = emptyContainer,
+                    iconBorderColor = emptyBorder,
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        listOf(
-                            Triple(PosIcons.Banknote, ext.successDark, ext.successContainer),
-                            Triple(PosIcons.QrCode, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer),
-                            Triple(PosIcons.ReceiptIndianRupee, ext.warningDark, ext.warningContainer),
-                        ).forEach { (ic, tint, bg) ->
-                            Surface(
-                                shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                                color = bg,
-                                modifier = Modifier.size(34.dp),
+                        if (!isFilteredEmpty) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = ic,
-                                        contentDescription = null,
-                                        tint = tint,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                                listOf(
+                                    Triple(PosIcons.Banknote, ext.successDark, ext.successContainer),
+                                    Triple(PosIcons.QrCode, ext.info, ext.infoContainer),
+                                    Triple(PosIcons.ReceiptIndianRupee, ext.warningDark, ext.warningContainer),
+                                ).forEach { (ic, tint, bg) ->
+                                    Surface(
+                                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                        color = bg,
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = ic,
+                                                contentDescription = null,
+                                                tint = tint,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                    if (onOpenTutorials != null) {
-                        Surface(
-                            onClick = onOpenTutorials,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, ext.primaryBorder),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 40.dp)
-                                .testTag(PosTestTags.BILLBOOK_TUTORIAL_BTN),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                        if (isFilteredEmpty) {
+                            OutlinedButton(
+                                onClick = {
+                                    onIntent(BillBookIntent.SetFilter(BillFilter.ALL))
+                                    onIntent(BillBookIntent.SetSearch(""))
+                                },
+                                shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 42.dp),
                             ) {
                                 Icon(
-                                    imageVector = PosIcons.Lightbulb,
+                                    imageVector = PosIcons.X,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier
+                                        .padding(end = 6.dp)
+                                        .size(16.dp),
                                 )
                                 Text(
-                                    text = stringResource(DesignR.string.tutorial_billbook_empty_cta),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary,
+                                    text = stringResource(DesignR.string.clear_filter_cta),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                                 )
                             }
+                        } else if (onNewBill != null && state.allBills.isEmpty()) {
+                            Button(
+                                onClick = onNewBill,
+                                shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                                modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .padding(end = 6.dp)
+                                        .size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(DesignR.string.billbook_new_bill_cta),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (onOpenTutorials != null) {
+                    Surface(
+                        onClick = onOpenTutorials,
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = 12.dp, top = 8.dp)
+                            .defaultMinSize(minHeight = 36.dp)
+                            .testTag(PosTestTags.BILLBOOK_TUTORIAL_BTN),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.tutorial_billbook_empty_cta),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -314,6 +430,7 @@ fun BillBookScreen(
                         minUnblockPct = state.minUnblockPct,
                         shopName = state.shopName,
                         returnsEnabled = state.returnsEnabled,
+                        catalogById = state.catalogById,
                         isReadOnly = isReadOnly,
                         onToggleExpand = { onIntent(BillBookIntent.ToggleExpand(bill.billId)) },
                         onMarkPaid = { if (isReadOnly) onReadOnlyBlocked(actionSettleDue) else onIntent(BillBookIntent.OpenSettle(bill)) },
@@ -327,6 +444,22 @@ fun BillBookScreen(
                             Modifier
                         },
                     )
+                }
+                if (state.filteredBills.size >= 50) {
+                    item(key = "billbook_end_footer") {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = "— ${state.filteredBills.size} —",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -366,6 +499,7 @@ private fun BillCard(
     minUnblockPct: Int,
     shopName: String,
     returnsEnabled: Boolean,
+    catalogById: Map<String, CatalogItem> = emptyMap(),
     isReadOnly: Boolean = false,
     onToggleExpand: () -> Unit,
     onMarkPaid: () -> Unit,
@@ -722,14 +856,23 @@ private fun BillCard(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     bill.items.forEach { line ->
+                        val catalogItem = line.itemId?.let { catalogById[it] }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            ProductThumbnail(
+                                iconKey = line.iconKey ?: catalogItem?.iconKey ?: "box",
+                                contentDescription = line.itemName,
+                                size = 38.dp,
+                                cornerRadius = DailyPlazaRadii.lg,
+                                localImagePath = line.localImagePath ?: catalogItem?.localImagePath,
+                                imageUrl = line.imageUrl ?: catalogItem?.imageUrl,
+                            )
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
                                     text = line.itemName,
@@ -738,6 +881,8 @@ private fun BillCard(
                                         fontWeight = FontWeight.Bold,
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = "₹${line.rate} × ${line.qty}",
@@ -917,61 +1062,36 @@ fun SettleDueDialog(
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // Header: Title + Subtitle + 44dp Close X button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = stringResource(DesignR.string.settle_due_title),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(DesignR.string.settle_due_subtitle, customerLabel, bill.billNo),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Text(
-                            text = "₹${bill.udhaarAmt}",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = ext.errorDark,
-                            softWrap = false,
-                        )
-                    }
-                }
+        PosSheetScaffold(
+            title = stringResource(DesignR.string.settle_due_title),
+            subtitleContent = {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    PosSheetCloseButton(onClick = onDismiss, destructive = true)
+                    Text(
+                        text = stringResource(DesignR.string.settle_due_subtitle, customerLabel, bill.billNo),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        text = "₹${bill.udhaarAmt}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = ext.errorDark,
+                        softWrap = false,
+                    )
                 }
-            }
+            },
+            leading = { PosSheetHeaderIcon(icon = PosIcons.ReceiptIndianRupee) },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
+            contentSpacing = 14.dp,
+        ) {
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_bbs_step1_title),
@@ -1233,30 +1353,21 @@ private fun ReturnSheet(
     onConfirm: (Map<String, Int>, RefundMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val ext = MaterialTheme.extendedColors
     val qtyMap = remember(bill.billId) { mutableStateMapOf<String, Int>() }
     var refundMode by rememberSaveable(bill.billId) { mutableStateOf(if (bill.udhaarAmt > 0) RefundMode.UDHAAR_ADJUST else RefundMode.CASH) }
     val totalRefund = bill.items.sumOf { (qtyMap[it.billItemId] ?: 0) * it.rate }
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(DesignR.string.return_sheet_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
+        PosSheetScaffold(
+            title = stringResource(DesignR.string.return_sheet_title),
+            leading = { PosSheetHeaderIcon(icon = PosIcons.RotateCcw) },
+            trailing = {
                 PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-            }
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
+        ) {
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_bbs_step2_title),
@@ -1319,10 +1430,15 @@ private fun ReturnSheet(
                     RefundMode.UDHAAR_ADJUST to DesignR.string.return_mode_udhaar,
                 ).forEach { (m, labelRes) ->
                     val active = refundMode == m
+                    val activeColor = when (m) {
+                        RefundMode.CASH -> ext.success
+                        RefundMode.UPI -> ext.info
+                        RefundMode.UDHAAR_ADJUST -> ext.warning
+                    }
                     Surface(
                         onClick = { refundMode = m },
                         shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (active) activeColor else MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 44.dp),
@@ -1330,7 +1446,7 @@ private fun ReturnSheet(
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = stringResource(labelRes),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
                             )
                         }

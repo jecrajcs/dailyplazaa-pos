@@ -54,6 +54,9 @@ data class CatalogItemEntity(
     val brand: String? = null,
     val category: String? = null,
     @ColumnInfo(name = "icon_key") val iconKey: String,
+    @ColumnInfo(name = "image_url") val imageUrl: String? = null,
+    @ColumnInfo(name = "local_image_path") val localImagePath: String? = null,
+    @ColumnInfo(name = "image_source") val imageSource: String? = null,
 )
 
 @Entity(
@@ -132,6 +135,9 @@ data class BillItemEntity(
     val rate: Int,
     val qty: Int,
     @ColumnInfo(name = "returned_qty") val returnedQty: Int,
+    @ColumnInfo(name = "icon_key") val iconKey: String? = null,
+    @ColumnInfo(name = "local_image_path") val localImagePath: String? = null,
+    @ColumnInfo(name = "image_url") val imageUrl: String? = null,
 )
 
 @Entity(

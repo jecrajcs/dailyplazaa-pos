@@ -66,7 +66,10 @@ import com.dailyplazaa.pos.core.designsystem.components.PosDialog
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
 import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
-import com.dailyplazaa.pos.core.designsystem.components.PosSheetCloseButton
+import androidx.compose.material3.HorizontalDivider
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetQuietCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetScaffold
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
 import com.dailyplazaa.pos.core.domain.promo.PromoExtensionState
@@ -177,89 +180,40 @@ fun PromoExtensionSheet(
     }
 
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // 1. Clean 2-Line Header: Gift Icon + App Validity + "Valid till 25 Jan" + [Active/Expired] Pill + Close (X)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        PosSheetScaffold(
+            title = stringResource(
+                if (isRenewalLocked || promoState.isBlocked) DesignR.string.promo_settings_title else DesignR.string.promo_sheet_title,
+            ),
+            subtitleContent = {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(DailyPlazaRadii.lg),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, ext.primaryBorder),
-                        modifier = Modifier.size(38.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.CardGiftcard,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
+                    if (expiryShortDate != null) {
                         Text(
                             text = stringResource(
-                                if (isRenewalLocked || promoState.isBlocked) DesignR.string.promo_settings_title else DesignR.string.promo_sheet_title,
+                                if (isValidityActive) DesignR.string.promo_valid_till_short else DesignR.string.promo_free_ended_short,
+                                expiryShortDate,
                             ),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = ext.onSurfaceSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (expiryShortDate != null) {
-                                Text(
-                                    text = stringResource(
-                                        if (isValidityActive) DesignR.string.promo_valid_till_short else DesignR.string.promo_free_ended_short,
-                                        expiryShortDate,
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = ext.onSurfaceSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            StatusPillBadge(
-                                text = stringResource(
-                                    if (isValidityActive) {
-                                        DesignR.string.promo_valid_active
-                                    } else {
-                                        DesignR.string.promo_valid_expired
-                                    },
-                                ),
-                                bg = if (isValidityActive) ext.successContainer else MaterialTheme.colorScheme.errorContainer,
-                                border = if (isValidityActive) ext.successBorder else ext.errorBorder,
-                                fg = if (isValidityActive) ext.successDark else ext.errorDark,
-                            )
-                        }
                     }
+                    StatusPillBadge(
+                        text = stringResource(
+                            if (isValidityActive) DesignR.string.promo_valid_active else DesignR.string.promo_valid_expired,
+                        ),
+                        bg = if (isValidityActive) ext.successContainer else MaterialTheme.colorScheme.errorContainer,
+                        border = if (isValidityActive) ext.successBorder else ext.errorBorder,
+                        fg = if (isValidityActive) ext.successDark else ext.errorDark,
+                    )
                 }
-                PosSheetCloseButton(onClick = onDismiss)
-            }
+            },
+            leading = { PosSheetHeaderIcon(icon = Icons.Outlined.CardGiftcard) },
+            trailing = { PosSheetQuietCloseButton(onClick = onDismiss) },
+        ) {
 
             // 2. Single Contextual Status Strip (ONLY when Rejected / Pending / Blocked / Approved — zero box when NONE)
             when {

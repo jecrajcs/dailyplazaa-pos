@@ -162,6 +162,12 @@ interface BillDao {
     )
     suspend fun applyReturnTotal(billId: String, refundAmt: Int, adjustUdhaar: Boolean)
 
+    @Query("DELETE FROM bill_items WHERE bill_id = :billId")
+    suspend fun deleteItemsByBillId(billId: String)
+
+    @Query("DELETE FROM bills WHERE bill_id = :billId")
+    suspend fun deleteBillById(billId: String)
+
     @Query("DELETE FROM bills")
     suspend fun deleteAllBills()
 
@@ -259,6 +265,9 @@ interface PaymentLedgerDao {
         """,
     )
     fun observePendingTotals(nowEpoch: Long): Flow<PendingTotalsTuple>
+
+    @Query("DELETE FROM payment_transactions WHERE bill_id = :billId")
+    suspend fun deleteByBillId(billId: String)
 
     @Query("DELETE FROM payment_transactions")
     suspend fun deleteAll()

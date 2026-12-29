@@ -21,12 +21,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
+import com.dailyplazaa.pos.core.designsystem.components.CatalogItemForm
+import com.dailyplazaa.pos.core.designsystem.components.CatalogItemFormDraft
 import com.dailyplazaa.pos.core.designsystem.components.ProductThumbnail
+import com.dailyplazaa.pos.core.domain.rules.MoneyFormat
 import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import java.io.File
 import androidx.compose.foundation.shape.CircleShape
@@ -34,10 +38,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
@@ -66,13 +75,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +96,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -103,6 +119,9 @@ import com.dailyplazaa.pos.core.designsystem.components.PurchaseCatalogShowcaseV
 import com.dailyplazaa.pos.core.designsystem.components.TopSellingSkusShowcaseVisual
 import com.dailyplazaa.pos.core.designsystem.components.VerifiedReceiptShowcaseVisual
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetQuietCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetScaffold
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
@@ -121,6 +140,7 @@ import com.dailyplazaa.pos.core.domain.model.ProfitMode
 import com.dailyplazaa.pos.core.domain.model.TopSellingItem
 import com.dailyplazaa.pos.core.domain.rules.PricingRules
 import java.util.UUID
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,8 +161,11 @@ fun ShopProfileScreen(
     val actionSaveCatalog = stringResource(DesignR.string.read_only_action_save_catalog)
     val actionSavePurchaseRates = stringResource(DesignR.string.read_only_action_save_purchase_rates)
     val showForm = !state.shop.isRegistered || state.editingProfile
-    var introDismissed by remember(state.shop.isRegistered) { mutableStateOf(state.shop.isRegistered) }
-    var isIntroLastPage by remember(state.shop.isRegistered) { mutableStateOf(false) }
+    var introDismissed by rememberSaveable(state.shop.isRegistered) { mutableStateOf(state.shop.isRegistered) }
+    var isIntroLastPage by rememberSaveable(state.shop.isRegistered) { mutableStateOf(false) }
+    val isLandscapeCompact = LocalConfiguration.current.screenHeightDp < 520
+    val isImeVisibleTop = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val hideTopBarForLandscapeIme = showForm && isLandscapeCompact && isImeVisibleTop
 
     Column(
         modifier = modifier
@@ -150,8 +173,10 @@ fun ShopProfileScreen(
             .background(MaterialTheme.colorScheme.background)
             .testTag(PosTestTags.SHOP_SCREEN),
     ) {
+        if (!hideTopBarForLandscapeIme) {
         TopAppBar(
-            windowInsets = if (includeStatusBarInsets) TopAppBarDefaults.windowInsets else WindowInsets(0, 0, 0, 0),
+            expandedHeight = if (isLandscapeCompact) 48.dp else 64.dp,
+            windowInsets = if (includeStatusBarInsets) WindowInsets.statusBars else WindowInsets(0, 0, 0, 0),
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.surface,
                 scrolledContainerColor = MaterialTheme.colorScheme.surface,
@@ -304,6 +329,7 @@ fun ShopProfileScreen(
             },
         )
         HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        }
 
         if (showForm && !introDismissed) {
             Box(
@@ -1654,18 +1680,18 @@ private fun ShopFormBody(
             if (state.locationClearedTick > 0) state.draftPincode else state.draftPincode.ifBlank { state.shop.address.pincode },
         )
     }
-    var nameTouched by remember { mutableStateOf(false) }
+    var nameTouched by rememberSaveable { mutableStateOf(false) }
     var nameHadFocus by remember { mutableStateOf(false) }
-    var phoneTouched by remember { mutableStateOf(false) }
+    var phoneTouched by rememberSaveable { mutableStateOf(false) }
     var phoneHadFocus by remember { mutableStateOf(false) }
-    var locationTouched by remember { mutableStateOf(false) }
-    var line1Touched by remember { mutableStateOf(false) }
+    var locationTouched by rememberSaveable { mutableStateOf(false) }
+    var line1Touched by rememberSaveable { mutableStateOf(false) }
     var line1HadFocus by remember { mutableStateOf(false) }
-    var cityTouched by remember { mutableStateOf(false) }
+    var cityTouched by rememberSaveable { mutableStateOf(false) }
     var cityHadFocus by remember { mutableStateOf(false) }
-    var stateTouched by remember { mutableStateOf(false) }
+    var stateTouched by rememberSaveable { mutableStateOf(false) }
     var stateHadFocus by remember { mutableStateOf(false) }
-    var pincodeTouched by remember { mutableStateOf(false) }
+    var pincodeTouched by rememberSaveable { mutableStateOf(false) }
     var pincodeHadFocus by remember { mutableStateOf(false) }
     val phoneErrorMsg = stringResource(DesignR.string.shop_phone_required_error)
     val isPhotoValid = !state.draftPhotoPath.isNullOrBlank()
@@ -1699,9 +1725,110 @@ private fun ShopFormBody(
         }
     }
 
+    val config = LocalConfiguration.current
+    val isCompactHeight = config.screenHeightDp < 520
+    val isWideLandscape = isCompactHeight && config.screenWidthDp >= 600
+    val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+    val formListState = rememberLazyListState()
+    var previewExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
+
+    val isFormAtTop by remember {
+        derivedStateOf {
+            formListState.firstVisibleItemIndex == 0 && formListState.firstVisibleItemScrollOffset == 0
+        }
+    }
+    LaunchedEffect(isFormAtTop, formListState.isScrollInProgress, isCompactHeight, isImeVisible) {
+        if (!isFormAtTop && previewExpanded) {
+            previewExpanded = false
+        } else if (isFormAtTop && !formListState.isScrollInProgress && !isCompactHeight && !isImeVisible) {
+            previewExpanded = true
+        }
+    }
+    LaunchedEffect(isCompactHeight, isImeVisible) {
+        if (isCompactHeight && isImeVisible && previewExpanded) {
+            previewExpanded = false
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize(),
     ) {
+        // Collapsible Live Receipt Preview / Slim Progress Bar (hidden while typing in compact landscape)
+        if (!(isCompactHeight && isImeVisible)) {
+        Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        if (!previewExpanded) {
+            Surface(
+                onClick = {
+                    if (isCompactHeight && isImeVisible) {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                    previewExpanded = true
+                },
+                color = Color(0xFF1E1B4B),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .spotlightTarget(PosSpotlightIds.SHOP_HERO_OR_PREVIEW),
+                shape = RoundedCornerShape(DailyPlazaRadii.lg),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (isFormReady) {
+                                stringResource(DesignR.string.shop_form_ready_badge)
+                            } else {
+                                stringResource(DesignR.string.shop_form_step_progress, requiredFilledCount)
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (isFormReady) Color(0xFF6EE7B7) else Color.White,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.shop_required_fields_note),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFFFCA5A5),
+                                maxLines = 1,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.2f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(if (isFormReady) Color(0xFF34D399) else Color(0xFF818CF8)),
+                        )
+                    }
+                }
+            }
+        } else {
         // Static Live Receipt Header Preview Card (always pinned at top while form fields scroll below)
         Box(
             modifier = Modifier
@@ -1884,7 +2011,12 @@ private fun ShopFormBody(
             )
         }
 
+        }
+        }
+        }
+
         LazyColumn(
+            state = formListState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -2015,68 +2147,78 @@ private fun ShopFormBody(
                         }
                     }
 
-                    // 2. Shop Name * (SECOND — Mandatory)
+                    // 2 & 3. Shop Name * + Mobile Number * (side-by-side in landscape, stacked in portrait)
                     val isNameDirtyError = nameTouched && !isNameValid
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = {
-                            name = it
-                            nameTouched = true
-                        },
-                        label = {
-                            RequiredFieldLabel(
-                                text = stringResource(DesignR.string.shop_name_required_label),
-                                isFilled = isNameValid,
-                                isDirty = nameTouched,
-                            )
-                        },
-                        placeholder = { Text(stringResource(DesignR.string.shop_name_hint)) },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                        singleLine = true,
-                        isError = isNameDirtyError,
-                        supportingText = if (isNameDirtyError) {
-                            { Text(text = stringResource(DesignR.string.shop_err_name_required), color = MaterialTheme.colorScheme.error) }
-                        } else null,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { f ->
+                    val isPhoneDirtyError = phoneTouched && !isPhoneValid
+                    val nameField: @Composable (Modifier) -> Unit = { fieldMod ->
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = {
+                                name = it
+                                nameTouched = true
+                            },
+                            label = {
+                                RequiredFieldLabel(
+                                    text = stringResource(DesignR.string.shop_name_required_label),
+                                    isFilled = isNameValid,
+                                    isDirty = nameTouched,
+                                )
+                            },
+                            placeholder = { Text(stringResource(DesignR.string.shop_name_hint)) },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            singleLine = true,
+                            isError = isNameDirtyError,
+                            supportingText = if (isNameDirtyError) {
+                                { Text(text = stringResource(DesignR.string.shop_err_name_required), color = MaterialTheme.colorScheme.error) }
+                            } else null,
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            modifier = fieldMod.onFocusChanged { f ->
                                 if (f.isFocused) nameHadFocus = true
                                 else if (nameHadFocus) nameTouched = true
                             },
-                    )
-
-                    // 3. Mobile Number * (THIRD — Mandatory)
-                    val isPhoneDirtyError = phoneTouched && !isPhoneValid
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = {
-                            phone = it.filter { c -> c.isDigit() }.take(10)
-                            phoneTouched = true
-                        },
-                        label = {
-                            RequiredFieldLabel(
-                                text = stringResource(DesignR.string.shop_phone_required_label),
-                                isFilled = isPhoneValid,
-                                isDirty = phoneTouched,
-                            )
-                        },
-                        placeholder = { Text(stringResource(DesignR.string.shop_phone_hint)) },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        singleLine = true,
-                        isError = isPhoneDirtyError,
-                        supportingText = if (isPhoneDirtyError) {
-                            { Text(text = phoneErrorMsg, color = MaterialTheme.colorScheme.error) }
-                        } else null,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { f ->
+                        )
+                    }
+                    val phoneField: @Composable (Modifier) -> Unit = { fieldMod ->
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = {
+                                phone = it.filter { c -> c.isDigit() }.take(10)
+                                phoneTouched = true
+                            },
+                            label = {
+                                RequiredFieldLabel(
+                                    text = stringResource(DesignR.string.shop_phone_required_label),
+                                    isFilled = isPhoneValid,
+                                    isDirty = phoneTouched,
+                                )
+                            },
+                            placeholder = { Text(stringResource(DesignR.string.shop_phone_hint)) },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            isError = isPhoneDirtyError,
+                            supportingText = if (isPhoneDirtyError) {
+                                { Text(text = phoneErrorMsg, color = MaterialTheme.colorScheme.error) }
+                            } else null,
+                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                            modifier = fieldMod.onFocusChanged { f ->
                                 if (f.isFocused) phoneHadFocus = true
                                 else if (phoneHadFocus) phoneTouched = true
                             },
-                    )
+                        )
+                    }
+                    if (isWideLandscape) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            nameField(Modifier.weight(1f))
+                            phoneField(Modifier.weight(1f))
+                        }
+                    } else {
+                        nameField(Modifier.fillMaxWidth())
+                        phoneField(Modifier.fillMaxWidth())
+                    }
 
                     // 4. Location Picker * (Mandatory — silently stores coordinates without showing raw lat/lng)
                     val isLocationDirtyError = locationTouched && !isGpsCaptured
@@ -2389,7 +2531,8 @@ private fun ShopFormBody(
 
         }
 
-        // Sticky Bottom Bar matching BottomNavBar styling (flat surface + crisp 1dp divider, zero muddy shadow)
+        // Sticky Bottom Bar (hidden while typing in compact landscape to show focused input field)
+        if (!(isCompactHeight && isImeVisible)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2400,7 +2543,7 @@ private fun ShopFormBody(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = if (isCompactHeight) 6.dp else 10.dp, bottom = 0.dp),
             ) {
                 Button(
                     onClick = {
@@ -2432,7 +2575,7 @@ private fun ShopFormBody(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 50.dp)
+                            .defaultMinSize(minHeight = if (isCompactHeight) 44.dp else 50.dp)
                             .spotlightTarget(PosSpotlightIds.SHOP_EDIT_OR_SAVE)
                             .testTag(PosTestTags.SHOP_SAVE_BTN),
                     ) {
@@ -2449,6 +2592,7 @@ private fun ShopFormBody(
                     )
                 }
             }
+        }
         }
     }
 
@@ -2605,26 +2749,29 @@ private fun CostTile(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CatalogUpdateSheet(
+fun CatalogUpdateSheet(
     state: ShopUiState,
     isReadOnly: Boolean = false,
     onSaveItem: (CatalogItem) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
-    var tab by remember { mutableIntStateOf(if (state.uncataloguedItems.isNotEmpty()) 0 else 1) }
+    var tab by rememberSaveable { mutableIntStateOf(if (state.uncataloguedItems.isNotEmpty()) 0 else 1) }
     // formMode: null = list view, "promote" | "edit" | "add" = dedicated scrollable form
-    var formMode by remember { mutableStateOf<String?>(null) }
-    var editingId by remember { mutableStateOf<String?>(null) }
-    var itemName by remember { mutableStateOf("") }
-    var itemVariant by remember { mutableStateOf("") }
-    var itemBrand by remember { mutableStateOf("") }
-    var itemCategory by remember { mutableStateOf("") }
-    var itemMrp by remember { mutableStateOf("") }
-    var itemRate by remember { mutableStateOf("") }
-    var itemBuyRate by remember { mutableStateOf("") }
-    var itemBarcode by remember { mutableStateOf("") }
-    var itemIconKey by remember { mutableStateOf("bulb") }
+    var formMode by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var itemName by rememberSaveable { mutableStateOf("") }
+    var itemVariant by rememberSaveable { mutableStateOf("") }
+    var itemBrand by rememberSaveable { mutableStateOf("") }
+    var itemCategory by rememberSaveable { mutableStateOf("") }
+    var itemMrp by rememberSaveable { mutableStateOf("") }
+    var itemRate by rememberSaveable { mutableStateOf("") }
+    var itemBuyRate by rememberSaveable { mutableStateOf("") }
+    var itemBarcode by rememberSaveable { mutableStateOf("") }
+    var itemIconKey by rememberSaveable { mutableStateOf("box") }
+    var itemImageUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var itemLocalImagePath by rememberSaveable { mutableStateOf<String?>(null) }
+    var itemImageSource by rememberSaveable { mutableStateOf<String?>(null) }
     val variantOptions = remember(state.catalog) {
         state.catalog.mapNotNull { it.variant }.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
     }
@@ -2662,337 +2809,168 @@ private fun CatalogUpdateSheet(
                 else -> DesignR.string.catalog_form_add_title
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .imePadding(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = stringResource(formTitleRes),
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                ),
-                                color = Color(0xFF0F172A),
-                            )
-                            Text(
-                                text = stringResource(DesignR.string.catalog_form_subtitle),
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                color = Color(0xFF64748B),
-                            )
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                            TextButton(
-                                onClick = { formMode = null },
-                                modifier = Modifier.defaultMinSize(minHeight = 44.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(DesignR.string.catalog_form_back),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = Color(0xFF4338CA),
-                                )
-                            }
-                        }
-                    }
-                }
-                item {
-                    PosSheetInlineHelpCard(
-                        visible = showSheetHelp,
-                        title = stringResource(DesignR.string.tutorial_ss_step2_title),
-                        description = stringResource(DesignR.string.tutorial_ss_step2_desc),
-                        tip = stringResource(DesignR.string.tutorial_ss_step2_tip),
-                        spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.CATALOG_UPDATE),
-                        tourCtaLabel = stringResource(DesignR.string.sheet_cta_shop_list),
-                        onDismiss = { showSheetHelp = false },
+            val submitCatalogItem: () -> Unit = {
+                val parsedRate = MoneyFormat.parseRupees(itemRate)?.roundToInt() ?: 0
+                val parsedMrp = MoneyFormat.parseRupees(itemMrp)?.roundToInt()?.takeIf { it > 0 }
+                val parsedBuy = MoneyFormat.parseRupees(itemBuyRate)?.roundToInt()?.takeIf { it > 0 }
+                if (itemName.trim().isNotEmpty() && parsedRate > 0) {
+                    onSaveItem(
+                        CatalogItem(
+                            itemId = editingId ?: UUID.randomUUID().toString(),
+                            name = itemName.trim(),
+                            variant = ValidationRules.formatVariantSpec(itemVariant),
+                            barcode = itemBarcode.trim().ifBlank { null },
+                            mrp = parsedMrp,
+                            rate = parsedRate,
+                            buyRate = parsedBuy,
+                            brand = itemBrand.trim().ifBlank { null },
+                            category = itemCategory.trim().ifBlank { null },
+                            iconKey = itemIconKey.ifBlank { "box" },
+                            imageUrl = itemImageUrl,
+                            localImagePath = itemLocalImagePath,
+                            imageSource = itemImageSource,
+                        ),
                     )
+                    formMode = null
+                    editingId = null
+                    tab = 1
                 }
+            }
 
-                // Top Primary Fields: Name + Variant side-by-side, then Sale Price *
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top,
+            PosSheetScaffold(
+                title = stringResource(formTitleRes),
+                subtitle = stringResource(DesignR.string.catalog_form_subtitle),
+                leading = {
+                    IconButton(
+                        onClick = { formMode = null },
+                        modifier = Modifier.size(36.dp),
                     ) {
-                        OutlinedTextField(
-                            value = itemName,
-                            onValueChange = { itemName = it },
-                            label = { Text(stringResource(DesignR.string.item_name_required_label)) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1.2f),
-                        )
-                        TypeAheadSelectField(
-                            value = itemVariant,
-                            onValueChange = { itemVariant = it },
-                            options = variantOptions,
-                            label = stringResource(DesignR.string.catalog_item_variant),
-                            placeholder = stringResource(DesignR.string.variant_hint),
-                            modifier = Modifier.weight(0.95f),
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(DesignR.string.catalog_form_back),
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                }
-
-                item {
-                    OutlinedTextField(
-                        value = itemRate,
-                        onValueChange = { itemRate = it.filter { c -> c.isDigit() } },
-                        label = { Text(stringResource(DesignR.string.sale_price_label)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                // Single Grouped Optional Details Card (All optional fields inside ONE bordered card)
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFF8FAFC),
-                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                text = stringResource(DesignR.string.optional_details_label),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                color = Color(0xFF475569),
-                            )
-                            HorizontalDivider(color = Color(0xFFE2E8F0))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                OutlinedTextField(
-                                    value = itemMrp,
-                                    onValueChange = { itemMrp = it.filter { c -> c.isDigit() } },
-                                    label = { Text(stringResource(DesignR.string.catalog_item_mrp)) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                OutlinedTextField(
-                                    value = itemBuyRate,
-                                    onValueChange = { itemBuyRate = it.filter { c -> c.isDigit() } },
-                                    label = {
-                                        Text(
-                                            sellNum.takeIf { it > 0 }?.let { "Buy ≤₹$it" }
-                                                ?: stringResource(DesignR.string.catalog_item_buy_rate),
-                                        )
-                                    },
-                                    isError = buyInvalid,
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (buyInvalid && sellNum > 0) {
-                                Text(
-                                    text = stringResource(DesignR.string.catalog_buy_invalid_range, sellNum),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = Color(0xFFDC2626),
-                                )
-                            }
-                            TypeAheadSelectField(
-                                value = itemBrand,
-                                onValueChange = { itemBrand = it },
-                                options = brandOptions,
-                                label = stringResource(DesignR.string.brand_label),
-                                placeholder = stringResource(DesignR.string.brand_hint),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            TypeAheadSelectField(
-                                value = itemCategory,
-                                onValueChange = { itemCategory = it },
-                                options = categoryOptions,
-                                label = stringResource(DesignR.string.category_label),
-                                placeholder = stringResource(DesignR.string.category_hint),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedTextField(
-                                value = itemBarcode,
-                                onValueChange = { itemBarcode = it.filter { c -> c.isDigit() } },
-                                label = { Text(stringResource(DesignR.string.catalog_item_barcode)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(DesignR.string.icon_picker_label),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = Color(0xFF334155),
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(categories) { (key, catLabel) ->
-                                val selected = key == itemIconKey
-                                Surface(
-                                    onClick = { itemIconKey = key },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) Color(0xFFEEF2FF) else Color.White,
-                                    border = BorderStroke(
-                                        if (selected) 2.dp else 1.dp,
-                                        if (selected) Color(0xFF4F46E5) else Color(0xFFE2E8F0),
-                                    ),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        ProductThumbnail(iconKey = key, contentDescription = catLabel, size = 28.dp)
-                                        Text(
-                                            text = catLabel,
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontSize = 12.sp,
-                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                            ),
-                                            color = if (selected) Color(0xFF4338CA) else Color(0xFF334155),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item {
+                },
+                trailing = {
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    PosSheetQuietCloseButton(onClick = onDismiss)
+                },
+                scrollable = false,
+                footer = {
                     Button(
-                        onClick = {
-                            if (canSave) {
-                                onSaveItem(
-                                    CatalogItem(
-                                        itemId = editingId ?: UUID.randomUUID().toString(),
-                                        name = itemName.trim(),
-                                        variant = ValidationRules.formatVariantSpec(itemVariant),
-                                        barcode = itemBarcode.trim().ifBlank { null },
-                                        mrp = itemMrp.toIntOrNull(),
-                                        rate = sellNum,
-                                        buyRate = buyNum,
-                                        brand = itemBrand.trim().ifBlank { null },
-                                        category = itemCategory.trim().ifBlank { null },
-                                        iconKey = itemIconKey,
-                                    ),
-                                )
-                                formMode = null
-                                editingId = null
-                                tab = 1
-                            }
-                        },
-                        enabled = canSave,
-                        shape = RoundedCornerShape(12.dp),
+                        onClick = submitCatalogItem,
+                        enabled = canSave && !isReadOnly,
+                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF4F46E5),
-                            disabledContainerColor = Color(0xFFE2E8F0),
-                            disabledContentColor = Color(0xFF94A3B8),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White,
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .alpha(if (isReadOnly) 0.45f else 1f),
+                            .heightIn(min = 48.dp),
                     ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(DesignR.string.catalog_form_save_cta),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            ),
-                            color = if (canSave) Color.White else Color(0xFF94A3B8),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                         )
                     }
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 4.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                },
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(DesignR.string.catalog_sheet_title),
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            ),
-                            color = Color(0xFF0F172A),
-                        )
-                        Text(
-                            text = stringResource(DesignR.string.catalog_sheet_subtitle),
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = Color(0xFF64748B),
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                        TextButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
-                        ) {
-                            Text(
-                                text = stringResource(DesignR.string.close),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = Color(0xFF64748B),
+                    if (showSheetHelp) {
+                        item {
+                            PosSheetInlineHelpCard(
+                                visible = true,
+                                title = stringResource(DesignR.string.tutorial_ss_step2_title),
+                                description = stringResource(DesignR.string.tutorial_ss_step2_desc),
+                                tip = stringResource(DesignR.string.tutorial_ss_step2_tip),
+                                spotlightSteps = buildSheetSpotlightSteps(PosSheetTourId.CATALOG_UPDATE),
+                                tourCtaLabel = stringResource(DesignR.string.sheet_cta_shop_list),
+                                onDismiss = { showSheetHelp = false },
                             )
                         }
                     }
+
+                item {
+                    val brandOptions = remember(state.catalog) {
+                        state.catalog.mapNotNull { it.brand?.trim()?.takeIf { b -> b.isNotEmpty() } }.distinct().sorted()
+                    }
+                    val variantOptions = remember(state.catalog) {
+                        state.catalog.mapNotNull { it.variant?.trim()?.takeIf { v -> v.isNotEmpty() } }.distinct().sorted()
+                    }
+                    val categoryOptions = remember(state.catalog) {
+                        state.catalog.mapNotNull { it.category?.trim()?.takeIf { c -> c.isNotEmpty() } }.distinct().sorted()
+                    }
+                    val draft = CatalogItemFormDraft(
+                        name = itemName,
+                        rate = itemRate,
+                        qty = 1,
+                        barcode = itemBarcode,
+                        brand = itemBrand,
+                        variant = itemVariant,
+                        mrp = itemMrp,
+                        buyRate = itemBuyRate,
+                        category = itemCategory,
+                        iconKey = itemIconKey,
+                        imageUrl = itemImageUrl,
+                        localImagePath = itemLocalImagePath,
+                        imageSource = itemImageSource,
+                    )
+                    CatalogItemForm(
+                        draft = draft,
+                        onDraftChange = { updated ->
+                            itemName = updated.name
+                            itemRate = updated.rate
+                            itemBarcode = updated.barcode
+                            itemBrand = updated.brand
+                            itemVariant = updated.variant
+                            itemMrp = updated.mrp
+                            itemBuyRate = updated.buyRate
+                            itemCategory = updated.category
+                            itemIconKey = updated.iconKey
+                            itemImageUrl = updated.imageUrl
+                            itemLocalImagePath = updated.localImagePath
+                            itemImageSource = updated.imageSource
+                        },
+                        onSubmit = submitCatalogItem,
+                        submitLabel = stringResource(DesignR.string.catalog_form_save_cta),
+                        submitIcon = Icons.Rounded.Check,
+                        compactMode = false,
+                        barcodeEditable = true,
+                        showQtyStepper = false,
+                        showLineTotal = false,
+                        showSubmitButton = false,
+                        brandOptions = brandOptions,
+                        variantOptions = variantOptions,
+                        categoryOptions = categoryOptions,
+                    )
                 }
+                }
+
+            }
+        } else {
+            PosSheetScaffold(
+                title = stringResource(DesignR.string.catalog_sheet_title),
+                subtitle = stringResource(DesignR.string.catalog_sheet_subtitle),
+                leading = { PosSheetHeaderIcon(icon = PosIcons.Package) },
+                trailing = {
+                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                    PosSheetQuietCloseButton(onClick = onDismiss)
+                },
+                scrollable = false,
+            ) {
                 PosSheetInlineHelpCard(
                     visible = showSheetHelp,
                     title = stringResource(DesignR.string.tutorial_ss_step2_title),
@@ -3165,7 +3143,10 @@ private fun CatalogUpdateSheet(
                                                 itemRate = row.rate.toString()
                                                 itemBuyRate = ""
                                                 itemBarcode = ""
-                                                itemIconKey = "bulb"
+                                                itemIconKey = "box"
+                                                itemImageUrl = null
+                                                itemLocalImagePath = null
+                                                itemImageSource = null
                                                 formMode = "promote"
                                             },
                                             shape = RoundedCornerShape(10.dp),
@@ -3202,7 +3183,10 @@ private fun CatalogUpdateSheet(
                             itemRate = ""
                             itemBuyRate = ""
                             itemBarcode = ""
-                            itemIconKey = "bulb"
+                            itemIconKey = "box"
+                            itemImageUrl = null
+                            itemLocalImagePath = null
+                            itemImageSource = null
                             formMode = "add"
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -3245,7 +3229,7 @@ private fun CatalogUpdateSheet(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    ProductThumbnail(iconKey = item.iconKey, contentDescription = item.name, size = 38.dp)
+                                    ProductThumbnail(iconKey = item.iconKey, contentDescription = item.name, size = 38.dp, localImagePath = item.localImagePath, imageUrl = item.imageUrl)
                                     Column(
                                         modifier = Modifier.weight(1f),
                                         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -3285,6 +3269,9 @@ private fun CatalogUpdateSheet(
                                             itemBuyRate = item.buyRate?.toString().orEmpty()
                                             itemBarcode = item.barcode.orEmpty()
                                             itemIconKey = item.iconKey
+                                            itemImageUrl = item.imageUrl
+                                            itemLocalImagePath = item.localImagePath
+                                            itemImageSource = item.imageSource
                                             formMode = "edit"
                                         },
                                         shape = RoundedCornerShape(8.dp),
@@ -3338,57 +3325,16 @@ private fun PurchasePriceSheet(
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.heightIn(max = maxHeight)) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PosSheetScaffold(
+            title = stringResource(DesignR.string.purchase_rates_title),
+            subtitle = stringResource(DesignR.string.purchase_rates_subtitle),
+            leading = { PosSheetHeaderIcon(icon = PosIcons.Banknote) },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
+            scrollable = false,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = stringResource(DesignR.string.purchase_rates_title),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = Color(0xFF0F172A),
-                    )
-                    Text(
-                        text = stringResource(DesignR.string.purchase_rates_subtitle),
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = Color(0xFF64748B),
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
-                    ) {
-                        Text(
-                            text = stringResource(DesignR.string.close),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = Color(0xFF64748B),
-                        )
-                    }
-                }
-            }
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_ss_step3_title),
@@ -3699,7 +3645,7 @@ private fun TopSellingItemsSheet(
     totalSoldUnits: Int,
     onDismiss: () -> Unit,
 ) {
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val rankedItems = remember(items) { items.mapIndexed { idx, it -> (idx + 1) to it } }
     val filtered = remember(rankedItems, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -3708,59 +3654,20 @@ private fun TopSellingItemsSheet(
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PosSheetScaffold(
+            title = stringResource(DesignR.string.shop_top_selling_sheet_title),
+            subtitle = stringResource(
+                DesignR.string.shop_top_selling_sheet_subtitle,
+                items.size,
+                totalSoldUnits,
+            ),
+            leading = { PosSheetHeaderIcon(icon = PosIcons.PieChart) },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
+            scrollable = false,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = stringResource(DesignR.string.shop_top_selling_sheet_title),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = Color(0xFF0F172A),
-                    )
-                    Text(
-                        text = stringResource(
-                            DesignR.string.shop_top_selling_sheet_subtitle,
-                            items.size,
-                            totalSoldUnits,
-                        ),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 11.5.sp,
-                        ),
-                        color = Color(0xFF64748B),
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp),
-                    ) {
-                        Text(
-                            text = stringResource(DesignR.string.close),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFF64748B),
-                        )
-                    }
-                }
-            }
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_ss_step4_title),

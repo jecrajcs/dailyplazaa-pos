@@ -94,6 +94,9 @@ class SaveBillUseCase(
                 mrp = line.mrp,
                 rate = line.rate,
                 qty = line.qty,
+                iconKey = line.iconKey,
+                localImagePath = line.localImagePath,
+                imageUrl = line.imageUrl,
             )
         }
 

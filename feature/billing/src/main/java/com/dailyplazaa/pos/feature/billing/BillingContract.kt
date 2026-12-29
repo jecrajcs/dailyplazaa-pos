@@ -7,6 +7,7 @@ import com.dailyplazaa.pos.core.domain.model.CatalogItem
 import com.dailyplazaa.pos.core.domain.model.Customer
 import com.dailyplazaa.pos.core.domain.model.PaymentMode
 import com.dailyplazaa.pos.core.domain.model.SplitPaymentDraft
+import com.dailyplazaa.pos.core.domain.ports.BarcodeProductSuggestion
 import com.dailyplazaa.pos.core.domain.rules.PricingRules
 
 data class CustomerCreditStats(
@@ -30,14 +31,19 @@ data class BillingUiState(
     val selectedCustomer: Customer? = null,
     val showScannerSheet: Boolean = false,
     val unmatchedBarcode: String? = null,
+    val suggestedBarcodeName: String? = null,
+    val suggestedBarcodeProduct: BarcodeProductSuggestion? = null,
     val showDiscountSheet: Boolean = false,
     val showCustomerSheet: Boolean = false,
     val customerPickerForCredit: Boolean = false,
+    val creditPickerFromPayNow: Boolean = false,
     val showSplitSheet: Boolean = false,
+    val pendingConfirmPaymentMode: PaymentMode? = null,
     val renameLineTarget: CartItem? = null,
     val splitDraft: SplitPaymentDraft = SplitPaymentDraft(),
     val parsedPreviewItems: List<CartItem> = emptyList(),
     val editingCartLineId: String? = null,
+    val isSavingQuickAdd: Boolean = false,
 ) {
     val subtotal: Int get() = PricingRules.cartSubtotal(cart)
     val netTotal: Int get() = PricingRules.netTotal(subtotal, discount)
@@ -55,7 +61,21 @@ sealed interface BillingIntent {
     data class ConfirmRename(val lineId: String, val newName: String) : BillingIntent
     data class OpenScanner(val open: Boolean) : BillingIntent
     data class HandleBarcodeScanned(val barcode: String) : BillingIntent
-    data class QuickAddBarcodeItem(val barcode: String, val name: String, val rate: Int) : BillingIntent
+    data class QuickAddBarcodeItem(
+        val barcode: String,
+        val name: String,
+        val rate: Int,
+        val qty: Int = 1,
+        val brand: String? = null,
+        val variant: String? = null,
+        val mrp: Int? = null,
+        val buyRate: Int? = null,
+        val category: String? = null,
+        val iconKey: String = "box",
+        val imageUrl: String? = null,
+        val imageSource: String? = null,
+        val capturedJpegBytes: ByteArray? = null,
+    ) : BillingIntent
     data object DismissUnmatchedBarcode : BillingIntent
     data class OpenDiscount(val open: Boolean) : BillingIntent
     data class ApplyDiscount(val amount: Int) : BillingIntent
@@ -78,10 +98,14 @@ sealed interface BillingIntent {
     data object ConfirmParsedPreview : BillingIntent
     data object DismissParsedPreview : BillingIntent
     data class OpenEditCartItemSheet(val item: CartItem) : BillingIntent
+    data class ConfirmPayment(val mode: PaymentMode) : BillingIntent
+    data object DismissConfirmPayment : BillingIntent
+    data object UndoLastBillToDraft : BillingIntent
 }
 
 sealed interface BillingEffect {
-    data class ShowBillSavedSnackbar(val billNo: Int, val total: Int) : BillingEffect
+    data class ShowBillSavedSnackbar(val billNo: Int, val total: Int, val billId: String = "", val canUndo: Boolean = false) : BillingEffect
+    data object ShowBillUndoneToast : BillingEffect
     data class ShowScannedToast(val itemName: String, val rate: Int) : BillingEffect
     data class ShowBarcodeNotFound(val barcode: String) : BillingEffect
     data class ShowMessageToast(val message: String) : BillingEffect

@@ -19,7 +19,7 @@
     <string name="delete">मिटाएँ</string>
     <string name="view_action">देखें</string>
     <string name="settings_action">सेटिंग्स</string>
-    <string name="undo_action">पूर्ववत</string>
+    <string name="undo_action">वापस लें</string>
     <string name="not_now">अभी नहीं</string>
     <string name="continue_action">जारी रखें</string>
     <string name="confirm">पक्का करें</string>
@@ -71,6 +71,12 @@
     <string name="pay_credit">उधार</string>
     <string name="pay_split">बाँटकर</string>
     <string name="bill_saved_toast">बिल #%1$d सेव हुआ (₹%2$d)</string>
+    <string name="bill_undone_to_draft_toast">बिल वापस ड्राफ्ट में आ गया</string>
+    <string name="confirm_pay_cash_title">नगद पेमेंट कन्फर्म करें</string>
+    <string name="confirm_pay_upi_title">यूपीआई पेमेंट कन्फर्म करें</string>
+    <string name="confirm_pay_cash_cta">नगद मिला (₹%1$d)</string>
+    <string name="confirm_pay_upi_cta">यूपीआई मिला (₹%1$d)</string>
+    <string name="confirm_pay_items_subtitle">%1$d आइटम • बिल सेव करने के लिए टैप करें</string>
     <string name="item_scanned_toast">✓ स्कैन: %1$s (₹%2$d)</string>
     <string name="barcode_not_found_toast">बारकोड %1$s कैटलॉग में नहीं मिला</string>
     <string name="select_customer_for_credit">उधार बिल के लिए ग्राहक चुनें</string>
@@ -137,7 +143,7 @@
     <string name="empty_bills_subtitle">बनाए गए बिल यहाँ दिखाई देंगे</string>
     <string name="walk_in_customer">सामान्य ग्राहक</string>
     <string name="bill_status_cancelled">रद्द</string>
-    <string name="due_overdue_days">🔔 %1$d दिन ओवरड्यू</string>
+    <string name="due_overdue_days">🔔 %1$d दिन लेट</string>
     <string name="due_in_days">⏳ %1$d दिन बाकी</string>
     <string name="due_today">⏳ आज देय</string>
     <string name="remaining_due">बाकी उधार: ₹%1$d</string>
@@ -190,7 +196,7 @@
     <string name="hisaab_pending_udhaar">बकाया उधार</string>
     <string name="hisaab_today_label">आज उधार</string>
     <string name="hisaab_older_label">पुराना उधार</string>
-    <string name="hisaab_remind_overdue">ओवरड्यू ग्राहक को रिमाइंडर करें</string>
+    <string name="hisaab_remind_overdue">देरी से ग्राहक को रिमाइंडर करें</string>
 
     <!-- Shop Profile -->
     <string name="shop_edit">एडिट</string>
@@ -281,7 +287,7 @@
     <string name="shop_submit_edit">अप्रूवल के लिए बदलाव भेजें</string>
     <string name="shop_registered_toast">✓ दुकान रजिस्टर हो गई</string>
     <string name="catalog_sheet_title">दुकान कैटलॉग अपडेट करें</string>
-    <string name="catalog_sheet_subtitle">ताकि आप या परिवार का कोई सदस्य 1-टैप में सही रेट पर बेच सके</string>
+    <string name="catalog_sheet_subtitle">1-टैप बिलिंग के लिए नाम और रेट सेव करें</string>
     <string name="catalog_tab_new">नए / सामान्य बिके (%1$d)</string>
     <string name="catalog_tab_mine">मेरा कैटलॉग (%1$d)</string>
     <string name="catalog_uncat_all_saved">✓ आज बिके सभी आइटम आपके कैटलॉग में सेव हैं!</string>
@@ -295,9 +301,9 @@
     <string name="catalog_form_promote_title">नया आइटम कैटलॉग में जोड़ें</string>
     <string name="catalog_form_edit_title">कैटलॉग आइटम एडिट करें</string>
     <string name="catalog_form_add_title">नया आइटम जोड़ें</string>
-    <string name="catalog_form_subtitle">सेव करते ही 1-टैप बिलिंग व परिवार के लिए तैयार हो जाएगा</string>
+    <string name="catalog_form_subtitle">सेव करते ही 1-टैप बिलिंग के लिए तैयार</string>
     <string name="catalog_form_back">← वापस</string>
-    <string name="catalog_form_save_cta">सेव करें ✓</string>
+    <string name="catalog_form_save_cta">सेव करें</string>
     <string name="catalog_buy_invalid_range">⚠️ खरीद रेट ₹1 से बिक्री रेट (₹%1$d) के बीच होना चाहिए</string>
     <string name="catalog_add_item">+ कैटलॉग में जोड़ें</string>
     <string name="catalog_item_name">आइटम का नाम</string>
@@ -348,7 +354,7 @@
     <string name="settings_cash_in_hand">नकद हाथ में</string>
     <string name="settings_upi_received">प्राप्त भुगतान (UPI)</string>
     <string name="settings_total_orders">कुल ऑर्डर</string>
-    <string name="settings_pending_overdue">बकाया व ओवरड्यू</string>
+    <string name="settings_pending_overdue">बकाया व देरी से</string>
     <string name="settings_legal_title">गोपनीयता, नीतियाँ व सहायता</string>
     <string name="settings_privacy_policy">गोपनीयता नीति</string>
     <string name="settings_terms_of_use">उपयोग की शर्तें</string>
@@ -370,6 +376,8 @@
     <string name="return_recorded_toast">आइटम वापसी दर्ज हुई</string>
     <string name="shop_saved_toast">दुकान जानकारी सेव हुई</string>
     <string name="location_unavailable_toast">लोकेशन उपलब्ध नहीं — पता मैनुअल लिखें</string>
+    <string name="settings_catalog_title">मेरा कैटलॉग (%1$d)</string>
+    <string name="settings_catalog_subtitle">आइटम जोड़ें, रेट व फोटो अपडेट करें</string>
     <string name="catalog_updated_toast">कैटलॉग अपडेट हुआ</string>
     <string name="purchase_rates_saved_toast">खरीद रेट सेव हुए</string>
     <string name="db_reset_toast">लोकल डेटाबेस रीसेट हुआ</string>
@@ -401,10 +409,10 @@
     <string name="hide_details">विवरण बंद करें</string>
     <string name="items_pieces_summary">%1$d आइटम • %2$d पीस</string>
     <string name="bill_discount_pill">छूट -₹%1$d</string>
-    <string name="hisaab_subtitle">नकद, यूपीआई, आज का उधार और पुराना बकाया</string>
+    <string name="hisaab_subtitle">नकद, यूपीआई और उधार बकाया</string>
     <string name="hisaab_pending_udhaar_count">कुल बाकी उधार (%1$d बिल)</string>
     <string name="hisaab_who_owes">किसको कितना उधार दिया है:</string>
-    <string name="hisaab_remind_overdue_count">%1$d ओवरड्यू ग्राहक को रिमाइंड करें</string>
+    <string name="hisaab_remind_overdue_count">%1$d देरी से ग्राहक को रिमाइंड करें</string>
     <string name="scanner_autofocus_active">ऑटो-फ़ोकस सक्रिय</string>
     <string name="scanner_autofocus_sub">ऊपर कोड डालें या बारकोड फ्रेम में लाएँ</string>
 
@@ -568,7 +576,7 @@
     <string name="split_save_bill_summary">स्प्लिट बिल सेव करें (%1$s ₹%2$d + %3$s ₹%4$d)</string>
     <string name="customer_due_amt">बाकी ₹%1$d</string>
     <string name="customer_no_dues">बकाया ₹0 ✓</string>
-    <string name="customer_overdue_tag">ओवरड्यू</string>
+    <string name="customer_overdue_tag">देरी से</string>
     <string name="customer_pick_arrow">चुनें →</string>
     <string name="customer_blocked_short">ब्लॉक</string>
     <string name="customer_reminders_sent">रिमाइंडर भेजे गए: %1$d/%2$d</string>
@@ -591,15 +599,20 @@
     <string name="customer_verified_badge">सत्यापित</string>
     <string name="customers_kpi_total">कुल ग्राहक</string>
     <string name="customers_kpi_due">कुल उधार</string>
-    <string name="customers_kpi_overdue">ओवरड्यू</string>
+    <string name="customers_kpi_overdue">देरी से</string>
     <string name="customers_search_hint">ग्राहक नाम या मोबाइल खोजें…</string>
     <string name="customers_add_short">नया</string>
     <string name="customers_filter_all">सभी (%1$d)</string>
     <string name="customers_filter_due">बकाया (%1$d)</string>
-    <string name="customers_filter_overdue">ओवरड्यू (%1$d)</string>
+    <string name="customers_filter_overdue">देरी से (%1$d)</string>
     <string name="customers_filter_clear">क्लियर (%1$d)</string>
     <string name="customers_empty_title">अभी कोई ग्राहक सेव नहीं है</string>
     <string name="customers_empty_subtitle">बकाया, रिमाइंडर और तेज़ बिलिंग के लिए अपना पहला ग्राहक जोड़ें।</string>
+    <string name="customers_filter_empty_title">इस फ़िल्टर में कोई ग्राहक नहीं</string>
+    <string name="customers_filter_empty_subtitle">सभी ग्राहक देखने के लिए फ़िल्टर हटाएँ।</string>
+    <string name="bills_filter_empty_title">इस फ़िल्टर में कोई बिल नहीं</string>
+    <string name="bills_filter_empty_subtitle">सभी बिल देखने के लिए फ़िल्टर हटाएँ।</string>
+    <string name="clear_filter_cta">फ़िल्टर हटाएँ</string>
     <string name="customers_no_match_title">कोई ग्राहक नहीं मिला</string>
     <string name="customers_no_match_subtitle">"%1$s" नाम या नंबर से कोई ग्राहक नहीं मिला।</string>
     <string name="customers_last_visit">आखिरी विज़िट: %1$s</string>
@@ -611,7 +624,7 @@
     <string name="customers_bills_count">%1$d बिल</string>
     <string name="customers_bill_singular">1 बिल</string>
     <string name="customers_pending_due_label">बकाया उधार</string>
-    <string name="customers_overdue_rem_label">ओवरड्यू • %1$d/10</string>
+    <string name="customers_overdue_rem_label">देरी से • %1$d/10</string>
     <string name="customers_no_due_badge">कोई बकाया नहीं</string>
     <string name="customers_blocked_badge">ब्लॉक</string>
     <string name="customers_action_remind">रिमाइंडर</string>
@@ -771,8 +784,8 @@
     <string name="tutorial_cust_step2_desc">नाम या मोबाइल नंबर से ग्राहक खोजें, या नया ग्राहक जोड़ें और बिल व उधार के लिए इस्तेमाल करें।</string>
     <string name="tutorial_cust_step2_tip">मोबाइल नंबर सेव करने से WhatsApp या SMS रिमाइंडर आसानी से भेज सकते हैं।</string>
     <string name="tutorial_cust_step3_badge">स्मार्ट फ़िल्टर</string>
-    <string name="tutorial_cust_step3_title">बकाया, ओवरड्यू या क्लियर ग्राहक छांटें</string>
-    <string name="tutorial_cust_step3_desc">बकाया (पीला) दबाकर उधार वाले ग्राहक देखें, ओवरड्यू (लाल) से ज़रूरी वसूली पर ध्यान दें, या क्लियर (हरा) से बेबाक ग्राहक देखें।</string>
+    <string name="tutorial_cust_step3_title">बकाया, देरी से या चुकता ग्राहक छांटें</string>
+    <string name="tutorial_cust_step3_desc">बकाया (पीला) दबाकर उधार वाले ग्राहक देखें, देरी से (लाल) से ज़रूरी वसूली पर ध्यान दें, या चुकता (हरा) से हिसाब चुकता ग्राहक देखें।</string>
     <string name="tutorial_cust_step3_tip">ओवरड्यू ग्राहक अलग से हाइलाइट होते हैं ताकि वसूली में कोई चूक न हो।</string>
     <string name="tutorial_cust_step4_badge">1-टैप एक्शन</string>
     <string name="tutorial_cust_step4_title">रिमाइंडर भेजें, बकाया जमा करें या नया बिल बनाएँ</string>
@@ -1361,4 +1374,31 @@
     <string name="tutorial_set_free_chip_add">+1 मुफ़्त</string>
     <string name="tutorial_set_free_chip_refresh">रिफ्रेश</string>
     <string name="tutorial_set_free_chip_support">सपोर्ट</string>
+    <string name="product_form_name">प्रोडक्ट का नाम</string>
+    <string name="product_form_rate">बिक्री भाव (₹)</string>
+    <string name="product_form_barcode">बारकोड</string>
+    <string name="product_form_brand">ब्रांड</string>
+    <string name="product_form_variant">पैक / वेरिएंट</string>
+    <string name="product_form_mrp">MRP (₹)</string>
+    <string name="product_form_buy_rate">खरीद भाव (₹)</string>
+    <string name="product_form_category">कैटेगरी</string>
+    <string name="product_form_more_details">वैकल्पिक जानकारी</string>
+    <string name="product_form_more_details_hint">ब्रांड • पैक/वेरिएंट • MRP • खरीद भाव • कैटेगरी</string>
+    <string name="product_form_hide_details">वैकल्पिक जानकारी</string>
+    <string name="product_form_capture_photo">फोटो</string>
+    <string name="product_form_replace_photo">बदलें</string>
+    <string name="product_form_remove_photo">हटाएं</string>
+    <string name="product_form_off_disclaimer">यह फोटो Open Food Facts (ODbL) से ली गई है। प्रोडक्ट की रियल फोटो लगाने के लिए इस पर टैप करें, या हटाने के लिए × दबाएं।</string>
+    <string name="product_form_saving">सेव हो रहा है…</string>
+    <string name="product_form_save_add">सेव करके बिल में जोड़ें</string>
+    <string name="scanner_rescan">फिर से स्कैन करें</string>
+    <string name="product_form_qty">मात्रा</string>
+    <string name="product_form_total">कुल</string>
+    <string name="product_source_barcode">बारकोड: %1$s</string>
+    <string name="product_source_catalog">कैटलॉग आइटम</string>
+    <string name="product_source_manual">मैनुअल आइटम</string>
+    <string name="settings_open_food_facts_attribution">प्रोडक्ट डेटा Open Food Facts (ODbL) द्वारा</string>
+    <string name="billbook_search_hint">बिल #, ग्राहक या आइटम खोजें…</string>
+    <string name="billbook_new_bill_short">नया बिल</string>
+    <string name="billbook_new_bill_cta">नया बिल बनाएँ</string>
 </resources>

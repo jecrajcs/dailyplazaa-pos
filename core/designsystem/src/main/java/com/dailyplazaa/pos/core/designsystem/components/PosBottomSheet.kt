@@ -1,8 +1,14 @@
 package com.dailyplazaa.pos.core.designsystem.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +16,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,17 +56,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
@@ -120,22 +137,42 @@ fun PosModalBottomSheet(
                 activeSheetTourSteps = steps
             },
         ) {
+        val scope = rememberCoroutineScope()
+        val dragOffsetPx = remember { Animatable(0f) }
+        var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+        var isDismissing by remember { mutableStateOf(false) }
+        val dismissThresholdPx = with(LocalDensity.current) { 110.dp.toPx() }
+        val dismissWithSlide: () -> Unit = {
+            if (!isDismissing) {
+                isDismissing = true
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+                scope.launch {
+                    val target = sheetHeightPx.coerceAtLeast(800f)
+                    dragOffsetPx.animateTo(
+                        targetValue = target,
+                        animationSpec = tween(durationMillis = 180, easing = FastOutLinearInEasing),
+                    )
+                    onDismissRequest()
+                }
+            }
+        }
+        val scrimProgress = if (sheetHeightPx > 0f) {
+            (1f - (dragOffsetPx.value / sheetHeightPx)).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ext.sheetScrim)
+                .background(ext.sheetScrim.copy(alpha = ext.sheetScrim.alpha * scrimProgress))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = {
-                        focusManager.clearFocus(force = true)
-                        keyboardController?.hide()
-                        onDismissRequest()
-                    },
+                    onClick = dismissWithSlide,
                 ),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            var dragTotal by remember { mutableFloatStateOf(0f) }
             Surface(
                 shape = RoundedCornerShape(
                     topStart = DailyPlazaRadii.sheetTop,
@@ -146,14 +183,14 @@ fun PosModalBottomSheet(
                 modifier = modifier
                     .fillMaxWidth()
                     .wrapContentHeight()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {
+                    .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+                    .graphicsLayer { translationY = dragOffsetPx.value }
+                    .pointerInput(Unit) {
+                        detectTapGestures {
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
-                        },
-                    ),
+                        }
+                    },
             ) {
                 Column(
                     modifier = Modifier
@@ -161,19 +198,43 @@ fun PosModalBottomSheet(
                         .navigationBarsPadding()
                         .imePadding(),
                 ) {
-                    // Drag-to-dismiss handle
+                    // Drag-to-dismiss handle with live translationY and smooth spring/slide
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .pointerInput(Unit) {
                                 detectVerticalDragGestures(
-                                    onDragStart = { dragTotal = 0f },
-                                    onVerticalDrag = { _, dragAmount ->
-                                        if (dragAmount > 0f) dragTotal += dragAmount
-                                    },
                                     onDragEnd = {
-                                        if (dragTotal > 120f) onDismissRequest()
-                                        dragTotal = 0f
+                                        if (dragOffsetPx.value > dismissThresholdPx) {
+                                            dismissWithSlide()
+                                        } else {
+                                            scope.launch {
+                                                dragOffsetPx.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        scope.launch {
+                                            dragOffsetPx.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow,
+                                                ),
+                                            )
+                                        }
+                                    },
+                                    onVerticalDrag = { _, dragAmount ->
+                                        if (!isDismissing) {
+                                            val next = (dragOffsetPx.value + dragAmount).coerceAtLeast(0f)
+                                            scope.launch { dragOffsetPx.snapTo(next) }
+                                        }
                                     },
                                 )
                             }
@@ -328,4 +389,183 @@ fun PosVerifiedBadge(
             )
         }
     }
+}
+
+/**
+ * Standard 36x36dp leading icon badge for bottom sheet headers.
+ */
+@Composable
+fun PosSheetHeaderIcon(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.primary,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = containerColor,
+        modifier = modifier.size(36.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Reusable Slot-API layout for bottom sheets:
+ * Pinned Header (leading icon/back + title + optional subtitle + trailing actions)
+ * + scrollable/custom middle (`weight(1f, fill = false)` so short sheets wrap tightly)
+ * + optional IME-aware sticky footer above the keyboard.
+ */
+@Composable
+fun PosSheetScaffold(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    subtitleContent: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
+    scrollable: Boolean = true,
+    showDividers: Boolean = true,
+    contentSpacing: androidx.compose.ui.unit.Dp = 12.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .imePadding(),
+    ) {
+        val hasSubtitle = subtitleContent != null || !subtitle.isNullOrBlank()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = if (hasSubtitle) Alignment.Top else Alignment.CenterVertically,
+        ) {
+            if (leading != null) {
+                Box(modifier = if (hasSubtitle) Modifier.padding(top = 2.dp) else Modifier) {
+                    leading()
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (hasSubtitle) Modifier.padding(top = 2.dp) else Modifier),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitleContent != null) {
+                    subtitleContent()
+                } else if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (trailing != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalAlignment = Alignment.Top,
+                    content = trailing,
+                )
+            }
+        }
+        if (showDividers) {
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(contentSpacing),
+            content = content,
+        )
+        if (footer != null) {
+            if (showDividers) {
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                footer()
+            }
+        }
+    }
+}
+
+/**
+ * Quiet, boxless 20dp header icon button with a full 48x48dp invisible touch target
+ * via Material 3 `minimumInteractiveComponentSize()`.
+ */
+@Composable
+fun PosSheetActionIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    containerColor: Color = Color.Transparent,
+    rippleColor: Color = Color.Unspecified,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(containerColor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = rippleColor),
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/**
+ * Quiet, boxless Close (×) icon button for bottom sheet headers with 48x48dp touch target.
+ */
+@Composable
+fun PosSheetQuietCloseButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PosSheetActionIcon(
+        icon = Icons.Rounded.Close,
+        contentDescription = stringResource(DesignR.string.close),
+        onClick = onClick,
+        modifier = modifier,
+    )
 }

@@ -2,6 +2,8 @@ package com.dailyplazaa.pos.core.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.dailyplazaa.pos.core.database.dao.AppSettingsDao
 import com.dailyplazaa.pos.core.database.dao.BillDao
 import com.dailyplazaa.pos.core.database.dao.BillReturnDao
@@ -32,7 +34,7 @@ import com.dailyplazaa.pos.core.database.entity.ShopEntity
         BillReturnEntity::class,
         AppSettingEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class DailyPlazaPosDatabase : RoomDatabase() {
@@ -47,6 +49,17 @@ abstract class DailyPlazaPosDatabase : RoomDatabase() {
 
     companion object {
         const val DB_NAME = "dailyplazaa_pos.db"
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `catalog_items` ADD COLUMN `image_url` TEXT")
+                db.execSQL("ALTER TABLE `catalog_items` ADD COLUMN `local_image_path` TEXT")
+                db.execSQL("ALTER TABLE `catalog_items` ADD COLUMN `image_source` TEXT")
+                db.execSQL("ALTER TABLE `bill_items` ADD COLUMN `icon_key` TEXT")
+                db.execSQL("ALTER TABLE `bill_items` ADD COLUMN `local_image_path` TEXT")
+                db.execSQL("ALTER TABLE `bill_items` ADD COLUMN `image_url` TEXT")
+            }
+        }
     }
 }

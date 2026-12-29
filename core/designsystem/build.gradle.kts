@@ -33,5 +33,6 @@ dependencies {
     api(libs.androidx.compose.material3)
     api(libs.androidx.compose.material.icons.extended)
     api(libs.composables.icons.lucide)
+    api(libs.coil.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -44,6 +44,7 @@ class PosUseCasesTest {
         override fun logBillVoided() { events += "bill_voided" to emptyMap() }
         override fun logShopRegistered() { events += "shop_registered" to emptyMap() }
         override fun logBarcodeScanned(found: Boolean) { events += "barcode_scanned" to mapOf("found" to found.toString()) }
+        override fun logBarcodeLookupResult(barcode: String, hit: Boolean, reason: String) { events += (if (hit) "barcode_lookup_hit" else "barcode_lookup_miss") to mapOf("barcode" to barcode, "reason" to reason) }
     }
 
     private class FakeCrashReporter : CrashReporterPort {
@@ -121,6 +122,13 @@ class PosUseCasesTest {
             val updated = bills[idx].copy(status = BillStatus.CANCELLED)
             bills[idx] = updated
             return updated
+        }
+
+        override suspend fun undoBillToDraft(billId: String): Boolean {
+            val idx = bills.indexOfFirst { it.billId == billId }
+            if (idx < 0 || bills[idx].returnedTotal > 0) return false
+            bills.removeAt(idx)
+            return true
         }
 
         override suspend fun recordReturnTransaction(

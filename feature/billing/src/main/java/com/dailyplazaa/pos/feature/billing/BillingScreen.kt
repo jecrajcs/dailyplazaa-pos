@@ -96,6 +96,8 @@ import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
 import com.dailyplazaa.pos.core.domain.model.CartItem
 import com.dailyplazaa.pos.core.domain.model.CatalogItem
 import com.dailyplazaa.pos.core.domain.model.PaymentMode
+import com.dailyplazaa.pos.core.domain.rules.MoneyFormat
+import kotlin.math.roundToInt
 import com.dailyplazaa.pos.core.domain.rules.ValidationRules
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -243,15 +245,15 @@ fun BillingScreen(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .size(40.dp)
                                     .clip(CircleShape)
                                     .clickable(onClick = onOpenCartTour),
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                                     contentDescription = stringResource(DesignR.string.tutorial_menu_title),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(19.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
@@ -381,11 +383,36 @@ fun BillingScreen(
 
     // Contextual Billing ModalBottomSheets
     if (state.showScannerSheet) {
+        val scannerBrandOptions = remember(state.catalog) { state.catalog.mapNotNull { it.brand?.trim()?.takeIf { b -> b.isNotEmpty() } }.distinct() }
+        val scannerVariantOptions = remember(state.catalog) { state.catalog.mapNotNull { it.variant?.trim()?.takeIf { v -> v.isNotEmpty() } }.distinct() }
+        val scannerCategoryOptions = remember(state.catalog) { state.catalog.mapNotNull { it.category?.trim()?.takeIf { c -> c.isNotEmpty() } }.distinct() }
         BarcodeScannerSheet(
             unmatchedBarcode = state.unmatchedBarcode,
+            suggestedBarcodeName = state.suggestedBarcodeName,
+            suggestedBarcodeProduct = state.suggestedBarcodeProduct,
+            isSavingQuickAdd = state.isSavingQuickAdd,
+            brandOptions = scannerBrandOptions,
+            variantOptions = scannerVariantOptions,
+            categoryOptions = scannerCategoryOptions,
             onBarcodeScanned = { code -> onIntent(BillingIntent.HandleBarcodeScanned(code)) },
-            onQuickAddBarcodeItem = { barcode, name, rate ->
-                onIntent(BillingIntent.QuickAddBarcodeItem(barcode, name, rate))
+            onQuickAddBarcodeItem = { draft ->
+                onIntent(
+                    BillingIntent.QuickAddBarcodeItem(
+                        barcode = draft.barcode,
+                        name = draft.name,
+                        rate = MoneyFormat.parseRupees(draft.rate)?.roundToInt() ?: 0,
+                        qty = draft.qty.coerceAtLeast(1),
+                        brand = draft.brand,
+                        variant = draft.variant,
+                        mrp = MoneyFormat.parseRupees(draft.mrp)?.roundToInt(),
+                        buyRate = MoneyFormat.parseRupees(draft.buyRate)?.roundToInt(),
+                        category = draft.category,
+                        iconKey = draft.iconKey,
+                        imageUrl = draft.imageUrl,
+                        imageSource = draft.imageSource,
+                        capturedJpegBytes = draft.capturedJpegBytes,
+                    ),
+                )
             },
             onDismissUnmatched = { onIntent(BillingIntent.DismissUnmatchedBarcode) },
             onRequestCameraPermission = onRequestCameraPermissionInSheet,
@@ -416,6 +443,16 @@ fun BillingScreen(
                 onIntent(BillingIntent.UpdateCustomer(updated))
             },
             onDismiss = { onIntent(BillingIntent.OpenCustomerPicker(false)) },
+        )
+    }
+    state.pendingConfirmPaymentMode?.let { pendingMode ->
+        ConfirmPaymentSheet(
+            mode = pendingMode,
+            total = state.netTotal,
+            itemCount = state.cart.sumOf { it.qty },
+            customerName = state.selectedCustomer?.name,
+            onConfirm = { onIntent(BillingIntent.ConfirmPayment(pendingMode)) },
+            onDismiss = { onIntent(BillingIntent.DismissConfirmPayment) },
         )
     }
     if (state.showSplitSheet) {
@@ -658,6 +695,8 @@ private fun QuickAddCard(
                 contentDescription = item.name,
                 size = 58.dp,
                 cornerRadius = 0.dp,
+                localImagePath = item.localImagePath,
+                imageUrl = item.imageUrl,
             )
             Column(
                 modifier = Modifier
@@ -717,7 +756,7 @@ private fun EmptyCartState(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 16.dp),
+            .padding(top = 4.dp, bottom = 12.dp),
     ) {
         Column(
             modifier = Modifier
@@ -727,16 +766,15 @@ private fun EmptyCartState(
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(1.dp, ext.primaryBorder),
-                modifier = Modifier.size(52.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(64.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = PosIcons.ReceiptIndianRupee,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(28.dp),
                     )
                 }
@@ -793,28 +831,27 @@ private fun EmptyCartState(
             Surface(
                 onClick = onOpenTutorials,
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, ext.primaryBorder),
+                color = Color.Transparent,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .defaultMinSize(minHeight = 34.dp)
+                    .defaultMinSize(minHeight = 36.dp)
                     .testTag(PosTestTags.BILLING_TUTORIAL_BTN),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(15.dp),
                     )
                     Text(
                         text = stringResource(DesignR.string.tutorial_blank_screen_cta),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -925,6 +962,8 @@ private fun CartItemCard(
                 contentDescription = item.name,
                 size = 64.dp,
                 cornerRadius = DailyPlazaRadii.xl,
+                localImagePath = item.localImagePath,
+                imageUrl = item.imageUrl,
             )
 
             Column(

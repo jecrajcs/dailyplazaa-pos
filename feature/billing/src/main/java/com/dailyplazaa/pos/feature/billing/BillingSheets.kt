@@ -80,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Brush
@@ -110,6 +111,10 @@ import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosSearchTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetActionIcon
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetQuietCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetScaffold
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
@@ -122,15 +127,19 @@ import com.dailyplazaa.pos.core.designsystem.components.SpotlightStep
 import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
 import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetCloseButton
-import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIconButton
 import com.dailyplazaa.pos.core.designsystem.components.showPosToast
 import com.dailyplazaa.pos.core.designsystem.components.PosQuantityStepper
+import kotlin.math.roundToInt
+import com.dailyplazaa.pos.core.domain.rules.MoneyFormat
+import com.dailyplazaa.pos.core.designsystem.components.CatalogItemFormDraft
+import com.dailyplazaa.pos.core.designsystem.components.CatalogItemForm
 import com.dailyplazaa.pos.core.designsystem.components.TypeAheadSelectField
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
 import com.dailyplazaa.pos.core.domain.model.AppRoute
 import com.dailyplazaa.pos.core.domain.model.Bill
 import com.dailyplazaa.pos.core.domain.model.CartItem
+import com.dailyplazaa.pos.core.domain.model.CatalogItem
 import com.dailyplazaa.pos.core.domain.model.Customer
 import com.dailyplazaa.pos.core.domain.model.PaymentMode
 import com.dailyplazaa.pos.core.domain.model.SplitPaymentDraft
@@ -161,67 +170,69 @@ fun DiscountSheet(
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Header: Title + Subtotal/Pct subtitle + Close button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(DesignR.string.discount_sheet_title),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    val subtotalLabel = stringResource(DesignR.string.subtotal_label)
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = ext.onSurfaceMuted, fontWeight = FontWeight.Normal)) {
-                                append("$subtotalLabel: ")
-                            }
-                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)) {
-                                append("₹$subtotal")
-                            }
-                            if (discValue > 0) {
-                                withStyle(SpanStyle(color = ext.onSurfaceMuted)) {
-                                    append(" • ")
-                                }
-                                withStyle(SpanStyle(color = ext.successDark, fontWeight = FontWeight.Bold)) {
-                                    append(String.format("%.1f%%", pct))
-                                }
-                            }
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    Surface(
-                        onClick = onDismiss,
-                        color = Color.Transparent,
-                        modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                            Text(
-                                text = stringResource(DesignR.string.close_short),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+        PosSheetScaffold(
+            title = stringResource(DesignR.string.discount_sheet_title),
+            subtitleContent = {
+                val subtotalLabel = stringResource(DesignR.string.subtotal_label)
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = ext.onSurfaceMuted, fontWeight = FontWeight.Normal)) {
+                            append("$subtotalLabel: ")
                         }
+                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)) {
+                            append("₹$subtotal")
+                        }
+                        if (discValue > 0) {
+                            withStyle(SpanStyle(color = ext.onSurfaceMuted)) {
+                                append(" • ")
+                            }
+                            withStyle(SpanStyle(color = ext.successDark, fontWeight = FontWeight.Bold)) {
+                                append(String.format("%.1f%%", pct))
+                            }
+                        }
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+            leading = { PosSheetHeaderIcon(icon = PosIcons.ReceiptIndianRupee) },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
+            footer = {
+                Button(
+                    onClick = { onApply(discValue) },
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = PosIcons.CircleCheck,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = if (discValue > 0) {
+                                stringResource(DesignR.string.discount_continue_with, discValue, finalTotal)
+                            } else {
+                                stringResource(DesignR.string.discount_continue_checkout, finalTotal)
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-            }
+            },
+        ) {
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_bs_step4_title),
@@ -577,38 +588,6 @@ fun DiscountSheet(
                 }
             }
 
-            // Primary CTA Button with Icon ("Continue Checkout with Discount")
-            Button(
-                onClick = { onApply(discValue) },
-                shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = PosIcons.CircleCheck,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = if (discValue > 0) {
-                            stringResource(DesignR.string.discount_continue_with, discValue, finalTotal)
-                        } else {
-                            stringResource(DesignR.string.discount_continue_checkout, finalTotal)
-                        },
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
     }
 }
@@ -628,11 +607,11 @@ fun CustomerPickerSheet(
 ) {
     val context = LocalContext.current
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
-    var search by remember { mutableStateOf("") }
-    var showEditorSheet by remember { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var showEditorSheet by rememberSaveable { mutableStateOf(false) }
     var editingCustomer by remember { mutableStateOf<Customer?>(null) }
-    var prefillName by remember { mutableStateOf("") }
-    var prefillPhone by remember { mutableStateOf("") }
+    var prefillName by rememberSaveable { mutableStateOf("") }
+    var prefillPhone by rememberSaveable { mutableStateOf("") }
 
     val filtered = remember(customers, search) {
         val q = search.trim().lowercase()
@@ -666,48 +645,20 @@ fun CustomerPickerSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.heightIn(max = maxHeight),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PosSheetScaffold(
+            title = stringResource(DesignR.string.customer_picker_title),
+            subtitle = if (selectedCustomer != null) {
+                stringResource(DesignR.string.customer_selected_now, selectedCustomer.name)
+            } else {
+                stringResource(DesignR.string.customer_picker_subtitle)
+            },
+            leading = { PosSheetHeaderIcon(icon = PosIcons.Users) },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
+            scrollable = false,
         ) {
-            // Header: Clean Customer Selection Title + Subtitle + Standard 44dp Rounded Close Icon
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(DesignR.string.customer_picker_title),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = if (selectedCustomer != null) {
-                            stringResource(DesignR.string.customer_selected_now, selectedCustomer.name)
-                        } else {
-                            stringResource(DesignR.string.customer_picker_subtitle)
-                        },
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    PosSheetCloseButton(onClick = onDismiss)
-                }
-            }
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.sheet_help_customer_picker_title),
@@ -1200,64 +1151,34 @@ fun SplitPaymentSheet(
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Header: Title + Final Net subtitle + Close button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(DesignR.string.split_sheet_title),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    val netLabel = stringResource(DesignR.string.split_final_net_label)
-                    val discTag = if (discount > 0) stringResource(DesignR.string.bill_discount_pill, discount) else ""
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = ext.onSurfaceMuted, fontWeight = FontWeight.Normal)) {
-                                append("$netLabel: ")
-                            }
-                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)) {
-                                append("₹$netTotal")
-                            }
-                            if (discount > 0) {
-                                withStyle(SpanStyle(color = ext.successDark, fontWeight = FontWeight.Bold)) {
-                                    append(" ($discTag)")
-                                }
-                            }
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    Surface(
-                        onClick = onDismiss,
-                        color = Color.Transparent,
-                        modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                            Text(
-                                text = stringResource(DesignR.string.close_short),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+        PosSheetScaffold(
+            title = stringResource(DesignR.string.split_sheet_title),
+            subtitleContent = {
+                val netLabel = stringResource(DesignR.string.split_final_net_label)
+                val discTag = if (discount > 0) stringResource(DesignR.string.bill_discount_pill, discount) else ""
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = ext.onSurfaceMuted, fontWeight = FontWeight.Normal)) {
+                            append("$netLabel: ")
                         }
-                    }
-                }
-            }
+                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)) {
+                            append("₹$netTotal")
+                        }
+                        if (discount > 0) {
+                            withStyle(SpanStyle(color = ext.successDark, fontWeight = FontWeight.Bold)) {
+                                append(" ($discTag)")
+                            }
+                        }
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+            leading = { PosSheetHeaderIcon(icon = PosIcons.Split) },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
+        ) {
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_bs_step5_title),
@@ -2058,41 +1979,54 @@ fun GlobalVoiceSheet(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
-                )
-                .navigationBarsPadding()
-                .imePadding(),
+                ),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .navigationBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Drag Handle Pill
                 Box(
                     modifier = Modifier
+                        .padding(top = 10.dp, bottom = 6.dp)
                         .width(40.dp)
                         .height(4.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.outlineVariant),
                 )
-
-                // Prototype-Matched Clean Header: Brand Mic Circle + Title & Inline Status | 44dp (i) + 44dp Close ×
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f),
-                    ) {
+                PosSheetScaffold(
+                    title = stringResource(DesignR.string.voice_sheet_title),
+                    subtitleContent = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (listening) MaterialTheme.colorScheme.error
+                                        else ext.onSurfaceMuted,
+                                    ),
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (listening) DesignR.string.voice_listening else DesignR.string.voice_paused,
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (listening) MaterialTheme.colorScheme.primary else ext.onSurfaceMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    leading = {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(36.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.linearGradient(
@@ -2112,45 +2046,22 @@ fun GlobalVoiceSheet(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = stringResource(DesignR.string.voice_sheet_title),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (listening) MaterialTheme.colorScheme.error
-                                            else ext.onSurfaceMuted,
-                                        ),
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (listening) DesignR.string.voice_listening else DesignR.string.voice_paused,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (listening) MaterialTheme.colorScheme.primary else ext.onSurfaceMuted,
-                                )
-                            }
-                        }
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PosSheetHeaderIconButton(
+                    },
+                    trailing = {
+                        PosSheetActionIcon(
                             icon = Icons.Outlined.Info,
                             contentDescription = stringResource(DesignR.string.voice_mode_info_desc),
                             onClick = { showVoiceModeInfo = !showVoiceModeInfo },
-                            active = showVoiceModeInfo,
-                            tinted = true,
+                            tint = if (showVoiceModeInfo) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            containerColor = if (showVoiceModeInfo) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                            } else {
+                                Color.Transparent
+                            },
                         )
                         PosSheetHelpButton(
                             expanded = showSheetHelp,
@@ -2160,9 +2071,11 @@ fun GlobalVoiceSheet(
                                 showSheetHelp = next
                             },
                         )
-                        PosSheetCloseButton(onClick = onDismiss)
-                    }
-                }
+                        PosSheetQuietCloseButton(onClick = onDismiss)
+                    },
+                    scrollable = true,
+                    contentSpacing = 12.dp,
+                ) {
                 PosSheetInlineHelpCard(
                     visible = showSheetHelp,
                     title = stringResource(DesignR.string.tutorial_bs_step2_title),
@@ -2676,6 +2589,7 @@ fun GlobalVoiceSheet(
                         }
                     }
                 }
+                }
             }
         }
         activeSheetTourSteps?.let { steps ->
@@ -2704,6 +2618,8 @@ private fun VerifyItemEditorCard(
     onItemChange: (CartItem) -> Unit,
     onDelete: () -> Unit,
     enableSpotlightTargets: Boolean = false,
+    isEditingExisting: Boolean = false,
+    matchedCatalog: CatalogItem? = null,
 ) {
     val ext = MaterialTheme.extendedColors
     val isSmartBadge = sourceEngine == VoiceParserEngine.SMART_AI
@@ -2724,270 +2640,111 @@ private fun VerifyItemEditorCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            // Top Strip: Quick Local / Smart AI chip (Top-Left) & 44dp Lucide Trash2 (Top-Right) TOP-ALIGNED on same line
+            // Top Strip: chip & 44dp boxless Trash2 centered on same line; 44dp touch padding + field label headroom provide natural gap
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                val chipText = when {
+                    isEditingExisting && !matchedCatalog?.barcode.isNullOrBlank() ->
+                        stringResource(DesignR.string.product_source_barcode, matchedCatalog!!.barcode!!)
+                    isEditingExisting && item.itemId != null ->
+                        stringResource(DesignR.string.product_source_catalog)
+                    isEditingExisting ->
+                        stringResource(DesignR.string.product_source_manual)
+                    isSmartBadge ->
+                        stringResource(DesignR.string.voice_engine_smart_ai)
+                    else ->
+                        stringResource(DesignR.string.voice_engine_local)
+                }
+                val isAiChip = !isEditingExisting && isSmartBadge
                 Surface(
                     shape = CircleShape,
-                    color = if (isSmartBadge) ext.successContainer else MaterialTheme.colorScheme.primaryContainer,
+                    color = if (isAiChip) ext.successContainer else MaterialTheme.colorScheme.primaryContainer,
                     border = BorderStroke(
                         1.dp,
-                        if (isSmartBadge) ext.successBorder else ext.primaryBorder,
+                        if (isAiChip) ext.successBorder else ext.primaryBorder,
                     ),
                 ) {
                     Text(
-                        text = stringResource(
-                            if (isSmartBadge) DesignR.string.voice_engine_smart_ai else DesignR.string.voice_engine_local,
-                        ),
+                        text = chipText,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (isSmartBadge) ext.successDark else MaterialTheme.colorScheme.primary,
+                        color = if (isAiChip) ext.successDark else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
-                Surface(
+                PosSheetActionIcon(
+                    icon = PosIcons.Trash2,
+                    contentDescription = stringResource(DesignR.string.delete_item_desc),
                     onClick = onDelete,
-                    shape = RoundedCornerShape(DailyPlazaRadii.lg),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(1.dp, ext.errorBorder),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_DELETE) else Modifier),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = PosIcons.Trash2,
-                            contentDescription = stringResource(DesignR.string.delete_item_desc),
-                            tint = ext.errorDark,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_CORE) else Modifier),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-            // Row 1: Full-width Item Name *
-            OutlinedTextField(
-                value = item.name,
-                onValueChange = { updatedName -> onItemChange(item.copy(name = updatedName)) },
-                label = { Text(stringResource(DesignR.string.item_name_required_label)) },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            // Row 2: Bigger Sale Price (₹/pc) * + Signature PosQuantityStepper (same style everywhere)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                OutlinedTextField(
-                    value = if (item.rate > 0) item.rate.toString() else "",
-                    onValueChange = { rawRate ->
-                        val digits = rawRate.filter { it.isDigit() }.take(5)
-                        onItemChange(item.copy(rate = digits.toIntOrNull() ?: 0))
+                    tint = ext.errorDark,
+                    rippleColor = ext.errorDark,
+                    modifier = if (enableSpotlightTargets) {
+                        Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_DELETE)
+                    } else {
+                        Modifier
                     },
-                    label = { Text(stringResource(DesignR.string.sale_price_per_pc_label)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                    modifier = Modifier.weight(1f),
                 )
-                Column(
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = stringResource(DesignR.string.qty_required_label),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    PosQuantityStepper(
+            }
+
+            var editDraft by rememberSaveable(item.lineId, stateSaver = CatalogItemFormDraft.Saver) {
+                mutableStateOf(
+                    CatalogItemFormDraft(
+                        name = item.name,
+                        rate = if (item.rate > 0) item.rate.toString() else "",
                         qty = item.qty,
-                        onDecrement = { if (item.qty > 1) onItemChange(item.copy(qty = item.qty - 1)) },
-                        onIncrement = { if (item.qty < 99) onItemChange(item.copy(qty = item.qty + 1)) },
-                        decrementEnabled = item.qty > 1,
-                        incrementEnabled = item.qty < 99,
-                    )
-                }
+                        barcode = matchedCatalog?.barcode.orEmpty(),
+                        brand = item.brand.orEmpty(),
+                        variant = item.variant.orEmpty(),
+                        mrp = item.mrp?.takeIf { it > 0 }?.toString().orEmpty(),
+                        buyRate = matchedCatalog?.buyRate?.takeIf { it > 0 }?.toString().orEmpty(),
+                        category = item.category.orEmpty(),
+                        iconKey = item.iconKey,
+                        imageUrl = item.imageUrl ?: matchedCatalog?.imageUrl,
+                        localImagePath = item.localImagePath ?: matchedCatalog?.localImagePath,
+                        imageSource = matchedCatalog?.imageSource,
+                    ),
+                )
             }
-
-            }
-
-            // Grouped Optional Details Card: Variant, MRP, Brand, Category
-            Surface(
-                shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (showOptional) ext.primaryBorder else MaterialTheme.colorScheme.outlineVariant,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleOptional() }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = stringResource(DesignR.string.optional_details_label),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Surface(
-                                shape = CircleShape,
-                                color = if (optionalFilledCount > 0) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                },
-                            ) {
-                                Text(
-                                    text = if (optionalFilledCount > 0) {
-                                        "$optionalFilledCount"
-                                    } else {
-                                        stringResource(DesignR.string.optional_details_summary)
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (optionalFilledCount > 0) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                        Text(
-                            text = if (showOptional) "▲" else "▼",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-
-                    if (showOptional) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            TypeAheadSelectField(
-                                value = item.variant.orEmpty(),
-                                onValueChange = { updatedVar ->
-                                    onItemChange(item.copy(variant = updatedVar.ifBlank { null }))
-                                },
-                                options = variantOptions,
-                                label = stringResource(DesignR.string.voice_preview_variant_label),
-                                placeholder = stringResource(DesignR.string.variant_hint),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_OPT_VARIANT) else Modifier),
-                            )
-                            OutlinedTextField(
-                                value = item.mrp?.takeIf { it > 0 }?.toString().orEmpty(),
-                                onValueChange = { rawMrp ->
-                                    val digits = rawMrp.filter { it.isDigit() }.take(5)
-                                    val parsedMrp = digits.toIntOrNull()?.takeIf { it > 0 }
-                                    onItemChange(item.copy(mrp = parsedMrp))
-                                },
-                                label = { Text(stringResource(DesignR.string.catalog_item_mrp)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_OPT_MRP) else Modifier),
-                            )
-                            TypeAheadSelectField(
-                                value = item.brand.orEmpty(),
-                                onValueChange = { updatedBrand ->
-                                    onItemChange(item.copy(brand = updatedBrand.ifBlank { null }))
-                                },
-                                options = brandOptions,
-                                label = stringResource(DesignR.string.brand_label),
-                                placeholder = stringResource(DesignR.string.brand_hint),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_OPT_BRAND) else Modifier),
-                            )
-                            TypeAheadSelectField(
-                                value = item.category.orEmpty(),
-                                onValueChange = { updatedCat ->
-                                    onItemChange(item.copy(category = updatedCat.ifBlank { null }))
-                                },
-                                options = categoryOptions,
-                                label = stringResource(DesignR.string.category_label),
-                                placeholder = stringResource(DesignR.string.category_hint),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_OPT_CATEGORY) else Modifier),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Final Emerald Total Row (slightly larger font for quick glanceability)
-            Surface(
-                shape = RoundedCornerShape(DailyPlazaRadii.lg),
-                color = ext.successContainer,
-                border = BorderStroke(1.dp, ext.successBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (enableSpotlightTargets) Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_TOTAL) else Modifier),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(totalLabelRes),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+            CatalogItemForm(
+                draft = editDraft,
+                onDraftChange = { updated ->
+                    editDraft = updated
+                    onItemChange(
+                        item.copy(
+                            name = updated.name,
+                            rate = MoneyFormat.parseRupees(updated.rate)?.roundToInt() ?: 0,
+                            qty = updated.qty.coerceAtLeast(1),
+                            brand = updated.brand.ifBlank { null },
+                            variant = updated.variant.ifBlank { null },
+                            mrp = MoneyFormat.parseRupees(updated.mrp)?.roundToInt()?.takeIf { it > 0 },
+                            category = updated.category.ifBlank { null },
+                            iconKey = updated.iconKey.ifBlank { "box" },
+                            imageUrl = updated.imageUrl,
+                            localImagePath = updated.localImagePath,
                         ),
-                        color = ext.successDark,
                     )
-                    Text(
-                        text = "${item.qty} × ₹${item.rate} = ₹$lineSub",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = ext.successDark,
-                    )
-                }
-            }
+                },
+                onSubmit = {},
+                submitLabel = "",
+                compactMode = !showOptional,
+                barcodeEditable = false,
+                showQtyStepper = true,
+                showLineTotal = true,
+                showSubmitButton = false,
+                brandOptions = brandOptions,
+                variantOptions = variantOptions,
+                categoryOptions = categoryOptions,
+                modifier = if (enableSpotlightTargets) {
+                    Modifier.spotlightTarget(PosSpotlightIds.SHEET_PARSED_CORE)
+                } else {
+                    Modifier
+                },
+            )
         }
     }
 }
@@ -3039,63 +2796,61 @@ fun ParsedItemsPreviewSheet(
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Clean Header: Title (+ Total pill only if 2+ items) | >= 44x44dp Close × (NO sub-heading/explanation)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
+        PosSheetScaffold(
+            title = stringResource(
+                if (isEditingExisting) DesignR.string.edit_bill_item_title
+                else DesignR.string.voice_preview_title,
+            ),
+            subtitle = if (items.size > 1) {
+                stringResource(DesignR.string.voice_total_pill, previewTotal)
+            } else null,
+            leading = {
+                PosSheetHeaderIcon(
+                    icon = if (isEditingExisting) PosIcons.Pencil else PosIcons.ReceiptIndianRupee,
+                )
+            },
+            trailing = {
+                PosSheetHelpButton(
+                    expanded = showSheetHelp,
+                    onToggle = {
+                        val next = !showSheetHelp
+                        showSheetHelp = next
+                        if (next) showOptional = true
+                    },
+                )
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
+            footer = {
+                Button(
+                    onClick = onConfirm,
+                    enabled = canConfirm,
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .spotlightTarget(PosSpotlightIds.SHEET_PARSED_CONFIRM),
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(
-                            if (isEditingExisting) DesignR.string.edit_bill_item_title
-                            else DesignR.string.voice_preview_title,
+                            if (isEditingExisting) DesignR.string.save_changes_total
+                            else DesignR.string.voice_preview_confirm_add,
+                            previewTotal,
                         ),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                     )
-                    if (items.size > 1) {
-                        Surface(
-                            shape = CircleShape,
-                            color = ext.successContainer,
-                            border = BorderStroke(1.dp, ext.successBorder),
-                        ) {
-                            Text(
-                                text = stringResource(DesignR.string.voice_total_pill, previewTotal),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = ext.successDark,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PosSheetHelpButton(
-                        expanded = showSheetHelp,
-                        onToggle = {
-                            val next = !showSheetHelp
-                            showSheetHelp = next
-                            if (next) showOptional = true
-                        },
-                    )
-                    PosSheetCloseButton(onClick = onDismiss)
-                }
-            }
+            },
+        ) {
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_bs_step3_title),
@@ -3160,36 +2915,81 @@ fun ParsedItemsPreviewSheet(
                         }
                     },
                     enableSpotlightTargets = idx == 0,
+                    isEditingExisting = isEditingExisting,
+                    matchedCatalog = item.itemId?.let { id -> catalog.find { it.itemId == id } },
                 )
             }
             }
+        }
+    }
+}
 
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConfirmPaymentSheet(
+    mode: PaymentMode,
+    total: Int,
+    itemCount: Int,
+    customerName: String? = null,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ext = MaterialTheme.extendedColors
+    val isCash = mode == PaymentMode.CASH
+    val isCredit = mode == PaymentMode.CREDIT
+    val accent = when {
+        isCash -> ext.success
+        isCredit -> MaterialTheme.colorScheme.error
+        else -> ext.info
+    }
+    val titleText = when {
+        isCash -> stringResource(DesignR.string.confirm_pay_cash_title)
+        isCredit -> if (!customerName.isNullOrBlank()) {
+            "${stringResource(DesignR.string.pay_credit)} — $customerName"
+        } else {
+            stringResource(DesignR.string.pay_credit)
+        }
+        else -> stringResource(DesignR.string.confirm_pay_upi_title)
+    }
+    val ctaText = when {
+        isCash -> stringResource(DesignR.string.confirm_pay_cash_cta, total)
+        isCredit -> "${stringResource(DesignR.string.pay_credit)} • ${stringResource(DesignR.string.confirm)} (₹$total)"
+        else -> stringResource(DesignR.string.confirm_pay_upi_cta, total)
+    }
+
+    PosModalBottomSheet(onDismissRequest = onDismiss) {
+        PosSheetScaffold(
+            title = titleText,
+            subtitle = stringResource(DesignR.string.confirm_pay_items_subtitle, itemCount),
+            leading = {
+                PosSheetHeaderIcon(
+                    icon = PosIcons.CircleCheck,
+                    containerColor = accent.copy(alpha = 0.14f),
+                    contentColor = accent,
+                )
+            },
+            scrollable = false,
+            showDividers = false,
+            contentSpacing = 14.dp,
+        ) {
             Button(
                 onClick = onConfirm,
-                enabled = canConfirm,
                 shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White,
-                ),
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .spotlightTarget(PosSpotlightIds.SHEET_PARSED_CONFIRM),
+                    .heightIn(min = 52.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = PosIcons.CircleCheck,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(
-                        if (isEditingExisting) DesignR.string.save_changes_total
-                        else DesignR.string.voice_preview_confirm_add,
-                        previewTotal,
-                    ),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    text = ctaText,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                 )
             }
         }

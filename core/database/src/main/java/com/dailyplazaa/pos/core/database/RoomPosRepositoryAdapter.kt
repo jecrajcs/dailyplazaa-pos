@@ -317,6 +317,15 @@ class RoomPosRepositoryAdapter @Inject constructor(
         readBillFresh(billId)
     }
 
+    override suspend fun undoBillToDraft(billId: String): Boolean = db.withTransaction {
+        val existing = billDao.getBill(billId) ?: return@withTransaction false
+        if (existing.returnedTotal > 0) return@withTransaction false
+        ledgerDao.deleteByBillId(billId)
+        billDao.deleteItemsByBillId(billId)
+        billDao.deleteBillById(billId)
+        true
+    }
+
     override suspend fun recordReturnTransaction(
         billReturn: BillReturn,
         returnedQtyByLine: Map<String, Int>,
@@ -514,6 +523,9 @@ private fun CatalogItemEntity.toDomain() = CatalogItem(
     brand = brand,
     category = category,
     iconKey = iconKey,
+    imageUrl = imageUrl,
+    localImagePath = localImagePath,
+    imageSource = imageSource,
 )
 
 private fun CatalogItem.toEntity() = CatalogItemEntity(
@@ -528,6 +540,9 @@ private fun CatalogItem.toEntity() = CatalogItemEntity(
     brand = brand,
     category = category,
     iconKey = iconKey,
+    imageUrl = imageUrl,
+    localImagePath = localImagePath,
+    imageSource = imageSource,
 )
 
 private fun CustomerEntity.toDomain() = Customer(
@@ -567,6 +582,9 @@ private fun BillItemEntity.toDomain() = BillItem(
     rate = rate,
     qty = qty,
     returnedQty = returnedQty,
+    iconKey = iconKey,
+    localImagePath = localImagePath,
+    imageUrl = imageUrl,
 )
 
 private fun BillItem.toEntity() = BillItemEntity(
@@ -578,6 +596,9 @@ private fun BillItem.toEntity() = BillItemEntity(
     rate = rate,
     qty = qty,
     returnedQty = returnedQty,
+    iconKey = iconKey,
+    localImagePath = localImagePath,
+    imageUrl = imageUrl,
 )
 
 private fun PaymentTransaction.toEntity() = PaymentTransactionEntity(

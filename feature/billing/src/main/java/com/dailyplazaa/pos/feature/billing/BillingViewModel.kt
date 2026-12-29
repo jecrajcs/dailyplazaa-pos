@@ -10,9 +10,12 @@ import com.dailyplazaa.pos.core.domain.model.Customer
 import com.dailyplazaa.pos.core.domain.model.PaymentMode
 import com.dailyplazaa.pos.core.domain.model.SplitPaymentDraft
 import com.dailyplazaa.pos.core.domain.ports.AnalyticsPort
+import com.dailyplazaa.pos.core.domain.ports.BarcodeLookupOutcome
+import com.dailyplazaa.pos.core.domain.ports.BarcodeProductLookupPort
 import com.dailyplazaa.pos.core.domain.ports.BarcodeScannerPort
 import com.dailyplazaa.pos.core.domain.ports.PerformanceMonitorPort
 import com.dailyplazaa.pos.core.domain.ports.PosRepositoryPort
+import com.dailyplazaa.pos.core.domain.ports.ProductImagePort
 import com.dailyplazaa.pos.core.domain.rules.ValidationRules
 import com.dailyplazaa.pos.core.domain.usecase.AddToCartUseCase
 import com.dailyplazaa.pos.core.domain.usecase.ApplyDiscountUseCase
@@ -33,6 +36,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 @HiltViewModel
@@ -41,6 +45,8 @@ class BillingViewModel @Inject constructor(
     private val analytics: AnalyticsPort,
     private val perf: PerformanceMonitorPort,
     private val scannerPort: BarcodeScannerPort,
+    private val barcodeLookup: BarcodeProductLookupPort,
+    private val productImage: ProductImagePort,
 ) : ViewModel() {
 
     private val addToCart = AddToCartUseCase()
@@ -57,6 +63,7 @@ class BillingViewModel @Inject constructor(
 
     @Volatile
     private var isReadOnlyMode: Boolean = false
+    private val quickAddInFlight = AtomicBoolean(false)
 
     @Volatile
     private var lastReadOnlyToastAtMs: Long = 0L
@@ -71,9 +78,11 @@ class BillingViewModel @Inject constructor(
                 state.copy(
                     showScannerSheet = false,
                     unmatchedBarcode = null,
+                    suggestedBarcodeName = null,
                     showDiscountSheet = false,
                     showCustomerSheet = false,
                     customerPickerForCredit = false,
+                    creditPickerFromPayNow = false,
                     showSplitSheet = false,
                     renameLineTarget = null,
                     parsedPreviewItems = emptyList(),
@@ -134,9 +143,26 @@ class BillingViewModel @Inject constructor(
                         matchedPending != null -> matchedPending
                         else -> null
                     }
+                    val catalogById = catalog.associateBy { it.itemId }
+                    val syncedCart = if (state.cart.isEmpty()) {
+                        state.cart
+                    } else {
+                        state.cart.map { line ->
+                            val cat = line.itemId?.let { catalogById[it] }
+                            if (cat != null && (line.imageUrl.isNullOrBlank() || line.localImagePath.isNullOrBlank())) {
+                                line.copy(
+                                    imageUrl = line.imageUrl ?: cat.imageUrl,
+                                    localImagePath = line.localImagePath ?: cat.localImagePath,
+                                )
+                            } else {
+                                line
+                            }
+                        }
+                    }
                     state.copy(
                         catalog = catalog,
                         filteredCatalog = filterCatalog(catalog, state.searchQuery),
+                        cart = syncedCart,
                         customers = customers,
                         selectedCustomer = syncedSelected,
                         customerStats = statsMap,
@@ -254,6 +280,8 @@ class BillingViewModel @Inject constructor(
                     rate = intent.item.rate,
                     qty = 1,
                     iconKey = intent.item.iconKey,
+                    imageUrl = intent.item.imageUrl,
+                    localImagePath = intent.item.localImagePath,
                 )
                 _uiState.update { state ->
                     state.copy(cart = addToCart(state.cart, line))
@@ -302,6 +330,7 @@ class BillingViewModel @Inject constructor(
                     it.copy(
                         showScannerSheet = intent.open,
                         unmatchedBarcode = if (!intent.open) null else it.unmatchedBarcode,
+                        suggestedBarcodeName = if (!intent.open) null else it.suggestedBarcodeName,
                     )
                 }
             }
@@ -323,55 +352,117 @@ class BillingViewModel @Inject constructor(
                             rate = found.rate,
                             qty = 1,
                             iconKey = found.iconKey,
+                            imageUrl = found.imageUrl,
+                            localImagePath = found.localImagePath,
                         )
-                        // Add item AND close scanner sheet immediately (unbinding CameraX via onDispose)
+                        // Add/increment item and keep scanner sheet open for continuous scanning
                         _uiState.update { state ->
                             state.copy(
                                 cart = addToCart(state.cart, line),
-                                showScannerSheet = false,
+                                showScannerSheet = true,
                                 unmatchedBarcode = null,
+                                suggestedBarcodeName = null,
+                                suggestedBarcodeProduct = null,
                             )
                         }
                         _effects.emit(BillingEffect.ShowScannedToast(found.name, found.rate))
                     } else {
                         // Barcode not in catalog yet: keep sheet open with inline Quick-Add card
-                        _uiState.update { it.copy(unmatchedBarcode = code) }
+                        _uiState.update { it.copy(unmatchedBarcode = code, suggestedBarcodeName = null, suggestedBarcodeProduct = null) }
                         _effects.emit(BillingEffect.ShowBarcodeNotFound(code))
+                        // Silent 2.5s background lookup — zero error UI on miss/offline/timeout
+                        when (val lookup = barcodeLookup.lookup(code)) {
+                            is BarcodeLookupOutcome.Found -> {
+                                analytics.logBarcodeLookupResult(code, hit = true, reason = lookup.suggestion.source)
+                                _uiState.update { current ->
+                                    if (current.unmatchedBarcode == code) {
+                                        current.copy(
+                                            suggestedBarcodeName = lookup.suggestion.displayName,
+                                            suggestedBarcodeProduct = lookup.suggestion,
+                                        )
+                                    } else {
+                                        current
+                                    }
+                                }
+                            }
+                            is BarcodeLookupOutcome.Miss -> {
+                                analytics.logBarcodeLookupResult(code, hit = false, reason = lookup.reason)
+                            }
+                        }
                     }
                 }
             }
             is BillingIntent.QuickAddBarcodeItem -> {
                 val cleanName = intent.name.trim()
                 if (cleanName.isEmpty() || intent.rate <= 0) return
+                if (!quickAddInFlight.compareAndSet(false, true)) return
+                val cleanBarcode = intent.barcode.trim()
+                _uiState.update { it.copy(isSavingQuickAdd = true) }
                 viewModelScope.launch {
+                  try {
+                    val existingItem = repository.findCatalogItemByBarcode(cleanBarcode)
+                    val localPath = when {
+                        intent.capturedJpegBytes != null -> productImage.saveJpegBytes(cleanBarcode, intent.capturedJpegBytes)
+                        !intent.imageUrl.isNullOrBlank() -> productImage.cacheRemoteThumbnail(cleanBarcode, intent.imageUrl)
+                        else -> existingItem?.localImagePath
+                    }
+                    val finalImageUrl = intent.imageUrl?.trim()?.ifEmpty { null }
+                        ?: if (intent.capturedJpegBytes == null) existingItem?.imageUrl else null
+                    val finalImageSource = when {
+                        intent.capturedJpegBytes != null -> "camera"
+                        !intent.imageUrl.isNullOrBlank() -> intent.imageSource
+                        localPath != null || !finalImageUrl.isNullOrBlank() -> existingItem?.imageSource
+                        else -> null
+                    }
                     val newItem = CatalogItem(
-                        itemId = UUID.randomUUID().toString(),
+                        itemId = existingItem?.itemId ?: UUID.randomUUID().toString(),
                         name = cleanName,
-                        barcode = intent.barcode.trim(),
+                        variant = intent.variant?.trim()?.ifEmpty { null },
+                        barcode = cleanBarcode,
+                        mrp = intent.mrp,
                         rate = intent.rate,
-                        iconKey = "box",
+                        buyRate = intent.buyRate,
+                        brand = intent.brand?.trim()?.ifEmpty { null },
+                        category = intent.category?.trim()?.ifEmpty { null },
+                        iconKey = intent.iconKey.ifBlank { "box" },
+                        imageUrl = finalImageUrl,
+                        localImagePath = localPath,
+                        imageSource = finalImageSource,
                     )
                     repository.upsertCatalogItem(newItem)
                     val line = CartItem(
                         lineId = UUID.randomUUID().toString(),
                         itemId = newItem.itemId,
                         name = newItem.name,
+                        variant = newItem.variant,
+                        mrp = newItem.mrp,
                         rate = newItem.rate,
-                        qty = 1,
+                        qty = intent.qty.coerceAtLeast(1),
+                        brand = newItem.brand,
+                        category = newItem.category,
                         iconKey = newItem.iconKey,
+                        imageUrl = newItem.imageUrl,
+                        localImagePath = newItem.localImagePath,
                     )
                     _uiState.update { state ->
                         state.copy(
                             cart = addToCart(state.cart, line),
-                            showScannerSheet = false,
+                            showScannerSheet = true,
                             unmatchedBarcode = null,
+                            suggestedBarcodeName = null,
+                            suggestedBarcodeProduct = null,
+                            isSavingQuickAdd = false,
                         )
                     }
                     _effects.emit(BillingEffect.ShowScannedToast(newItem.name, newItem.rate))
+                  } finally {
+                    quickAddInFlight.set(false)
+                    _uiState.update { it.copy(isSavingQuickAdd = false) }
+                  }
                 }
             }
             BillingIntent.DismissUnmatchedBarcode -> {
-                _uiState.update { it.copy(unmatchedBarcode = null) }
+                _uiState.update { it.copy(unmatchedBarcode = null, suggestedBarcodeName = null, suggestedBarcodeProduct = null) }
             }
             is BillingIntent.OpenDiscount -> {
                 _uiState.update { it.copy(showDiscountSheet = intent.open) }
@@ -387,6 +478,7 @@ class BillingViewModel @Inject constructor(
                     it.copy(
                         showCustomerSheet = intent.open,
                         customerPickerForCredit = intent.forCredit,
+                        creditPickerFromPayNow = if (!intent.open || !intent.forCredit) false else it.creditPickerFromPayNow,
                     )
                 }
             }
@@ -398,18 +490,28 @@ class BillingViewModel @Inject constructor(
                     }
                     return
                 }
+                val shouldConfirmCredit = state.creditPickerFromPayNow && intent.customer != null && state.cart.isNotEmpty()
+                if (shouldConfirmCredit && !ValidationRules.isValidIndianMobile(intent.customer!!.phone)) {
+                    viewModelScope.launch {
+                        _effects.emit(BillingEffect.ShowCustomerPhoneRequiredForCredit(intent.customer.name))
+                    }
+                    return
+                }
                 pendingRestoredCustomerId = null
                 _uiState.update {
                     it.copy(
                         selectedCustomer = intent.customer,
                         showCustomerSheet = false,
                         customerPickerForCredit = false,
+                        creditPickerFromPayNow = false,
+                        pendingConfirmPaymentMode = if (shouldConfirmCredit) PaymentMode.CREDIT else it.pendingConfirmPaymentMode,
                     )
                 }
             }
             is BillingIntent.AddAndSelectCustomer -> {
                 val cleanPhone = ValidationRules.normalizePhone(intent.phone)
                 if (intent.name.isBlank()) return
+                val shouldConfirmCredit = _uiState.value.creditPickerFromPayNow && _uiState.value.cart.isNotEmpty()
                 viewModelScope.launch {
                     val customer = Customer(
                         customerId = UUID.randomUUID().toString(),
@@ -420,11 +522,17 @@ class BillingViewModel @Inject constructor(
                         createdAt = System.currentTimeMillis(),
                     )
                     repository.upsertCustomer(customer)
+                    val phoneValid = ValidationRules.isValidIndianMobile(cleanPhone)
+                    if (shouldConfirmCredit && !phoneValid) {
+                        _effects.emit(BillingEffect.ShowCustomerPhoneRequiredForCredit(customer.name))
+                    }
                     _uiState.update {
                         it.copy(
                             selectedCustomer = customer,
                             showCustomerSheet = false,
                             customerPickerForCredit = false,
+                            creditPickerFromPayNow = false,
+                            pendingConfirmPaymentMode = if (shouldConfirmCredit && phoneValid) PaymentMode.CREDIT else it.pendingConfirmPaymentMode,
                         )
                     }
                 }
@@ -463,7 +571,11 @@ class BillingViewModel @Inject constructor(
                     PaymentMode.CREDIT -> {
                         if (state.selectedCustomer == null) {
                             _uiState.update {
-                                it.copy(showCustomerSheet = true, customerPickerForCredit = true)
+                                it.copy(
+                                    showCustomerSheet = true,
+                                    customerPickerForCredit = true,
+                                    creditPickerFromPayNow = true,
+                                )
                             }
                             return
                         }
@@ -474,7 +586,11 @@ class BillingViewModel @Inject constructor(
                                 )
                             }
                             _uiState.update {
-                                it.copy(showCustomerSheet = true, customerPickerForCredit = true)
+                                it.copy(
+                                    showCustomerSheet = true,
+                                    customerPickerForCredit = true,
+                                    creditPickerFromPayNow = true,
+                                )
                             }
                             return
                         }
@@ -487,7 +603,9 @@ class BillingViewModel @Inject constructor(
                         persistBill(PaymentMode.CREDIT, null)
                     }
                     PaymentMode.SPLIT -> onIntent(BillingIntent.OpenSplitSheet(true))
-                    PaymentMode.CASH, PaymentMode.UPI -> persistBill(intent.mode, null)
+                    PaymentMode.CASH, PaymentMode.UPI -> {
+                        _uiState.update { it.copy(pendingConfirmPaymentMode = intent.mode) }
+                    }
                 }
             }
             is BillingIntent.SaveSplitBill -> {
@@ -498,7 +616,12 @@ class BillingViewModel @Inject constructor(
                     val cust = state.selectedCustomer
                     if (cust == null) {
                         _uiState.update {
-                            it.copy(showSplitSheet = false, showCustomerSheet = true, customerPickerForCredit = true)
+                            it.copy(
+                                showSplitSheet = false,
+                                showCustomerSheet = true,
+                                customerPickerForCredit = true,
+                                creditPickerFromPayNow = false,
+                            )
                         }
                         return
                     }
@@ -507,7 +630,12 @@ class BillingViewModel @Inject constructor(
                             _effects.emit(BillingEffect.ShowCustomerPhoneRequiredForCredit(cust.name))
                         }
                         _uiState.update {
-                            it.copy(showSplitSheet = false, showCustomerSheet = true, customerPickerForCredit = true)
+                            it.copy(
+                                showSplitSheet = false,
+                                showCustomerSheet = true,
+                                customerPickerForCredit = true,
+                                creditPickerFromPayNow = false,
+                            )
                         }
                         return
                     }
@@ -529,6 +657,17 @@ class BillingViewModel @Inject constructor(
                 }
                 _uiState.update { it.copy(parsedPreviewItems = emptyList(), editingCartLineId = null) }
             }
+            is BillingIntent.ConfirmPayment -> {
+                val state = _uiState.value
+                _uiState.update { it.copy(pendingConfirmPaymentMode = null) }
+                if (state.cart.isNotEmpty()) {
+                    persistBill(intent.mode, null)
+                }
+            }
+            BillingIntent.DismissConfirmPayment -> {
+                _uiState.update { it.copy(pendingConfirmPaymentMode = null) }
+            }
+            BillingIntent.UndoLastBillToDraft -> undoLastSavedBillToDraft()
             BillingIntent.DismissParsedPreview -> {
                 _uiState.update { it.copy(parsedPreviewItems = emptyList(), editingCartLineId = null) }
             }
@@ -607,18 +746,32 @@ class BillingViewModel @Inject constructor(
         if (valid.isEmpty()) return
 
         // Save confirmed entries into the catalog so they no longer show the unconfirmed pencil icon
+        val catalogById = _uiState.value.catalog.associateBy { it.itemId }
         viewModelScope.launch {
             valid.forEach { confirmed ->
+                val existing = catalogById[confirmed.itemId]
+                val finalLocalPath = confirmed.localImagePath ?: existing?.localImagePath
+                val finalImageUrl = confirmed.imageUrl ?: existing?.imageUrl
+                val finalImageSource = when {
+                    !confirmed.localImagePath.isNullOrBlank() && confirmed.localImagePath != existing?.localImagePath -> "camera"
+                    finalLocalPath != null || !finalImageUrl.isNullOrBlank() -> existing?.imageSource ?: "camera"
+                    else -> null
+                }
                 repository.upsertCatalogItem(
                     CatalogItem(
                         itemId = confirmed.itemId!!,
                         name = confirmed.name,
                         variant = confirmed.variant,
+                        barcode = existing?.barcode,
                         mrp = confirmed.mrp,
                         rate = confirmed.rate,
+                        buyRate = existing?.buyRate,
                         brand = confirmed.brand,
                         category = confirmed.category,
                         iconKey = confirmed.iconKey,
+                        imageUrl = finalImageUrl,
+                        localImagePath = finalLocalPath,
+                        imageSource = finalImageSource,
                     ),
                 )
             }
@@ -1012,6 +1165,8 @@ class BillingViewModel @Inject constructor(
                         rate = baseRate,
                         qty = primaryQty,
                         iconKey = matchedCat.iconKey,
+                        imageUrl = matchedCat.imageUrl,
+                        localImagePath = matchedCat.localImagePath,
                     )
                     lastAnchor = anchor
                     lastAnchorIndex = result.size
@@ -1029,6 +1184,8 @@ class BillingViewModel @Inject constructor(
                         rate = baseRate,
                         qty = primaryQty,
                         iconKey = matchedCat.iconKey,
+                        imageUrl = matchedCat.imageUrl,
+                        localImagePath = matchedCat.localImagePath,
                     )
                     lastAnchor = item
                     lastAnchorIndex = result.size
@@ -1084,15 +1241,53 @@ class BillingViewModel @Inject constructor(
         return result
     }
 
+    private data class UndoBillSnapshot(
+        val billId: String,
+        val cart: List<CartItem>,
+        val discount: Int,
+        val customer: Customer?,
+    )
+
+    private var lastUndoSnapshot: UndoBillSnapshot? = null
+
+    private fun undoLastSavedBillToDraft() {
+        val snap = lastUndoSnapshot ?: return
+        lastUndoSnapshot = null
+        viewModelScope.launch {
+            val removed = repository.undoBillToDraft(snap.billId)
+            if (removed) {
+                _uiState.update {
+                    it.copy(
+                        cart = snap.cart,
+                        discount = snap.discount,
+                        selectedCustomer = snap.customer,
+                        pendingConfirmPaymentMode = null,
+                        showSplitSheet = false,
+                    )
+                }
+                _effects.emit(BillingEffect.ShowBillUndoneToast)
+            }
+        }
+    }
+
     private fun persistBill(mode: PaymentMode, splitDraft: SplitPaymentDraft?) {
         val state = _uiState.value
+        val snapshotCart = state.cart
+        val snapshotDiscount = state.discount
+        val snapshotCustomer = state.selectedCustomer
         viewModelScope.launch {
             val saved = saveBill(
-                cart = state.cart,
-                discount = state.discount,
+                cart = snapshotCart,
+                discount = snapshotDiscount,
                 mode = mode,
-                customer = state.selectedCustomer,
+                customer = snapshotCustomer,
                 splitDraft = splitDraft,
+            )
+            lastUndoSnapshot = UndoBillSnapshot(
+                billId = saved.billId,
+                cart = snapshotCart,
+                discount = snapshotDiscount,
+                customer = snapshotCustomer,
             )
             val hadCredit = saved.udhaarAmt > 0
             _uiState.update {
@@ -1101,11 +1296,19 @@ class BillingViewModel @Inject constructor(
                     discount = 0,
                     selectedCustomer = null,
                     showSplitSheet = false,
+                    pendingConfirmPaymentMode = null,
                     searchQuery = "",
                     filteredCatalog = it.catalog,
                 )
             }
-            _effects.emit(BillingEffect.ShowBillSavedSnackbar(saved.billNo, saved.total))
+            _effects.emit(
+                BillingEffect.ShowBillSavedSnackbar(
+                    billNo = saved.billNo,
+                    total = saved.total,
+                    billId = saved.billId,
+                    canUndo = true,
+                ),
+            )
             if (hadCredit) {
                 _effects.emit(BillingEffect.RequestNotificationPermissionForCredit)
             }

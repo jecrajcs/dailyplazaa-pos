@@ -53,6 +53,7 @@ interface PosRepositoryPort {
     ): Bill
 
     suspend fun voidBill(billId: String): Bill
+    suspend fun undoBillToDraft(billId: String): Boolean
 
     suspend fun recordReturnTransaction(
         billReturn: BillReturn,
@@ -90,6 +91,7 @@ interface AnalyticsPort {
     fun logBillVoided()
     fun logShopRegistered()
     fun logBarcodeScanned(found: Boolean)
+    fun logBarcodeLookupResult(barcode: String, hit: Boolean, reason: String)
 }
 
 interface PerformanceMonitorPort {

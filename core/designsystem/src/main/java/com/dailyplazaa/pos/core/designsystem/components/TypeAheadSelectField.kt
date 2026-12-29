@@ -3,7 +3,9 @@ package com.dailyplazaa.pos.core.designsystem.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -11,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -19,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +59,8 @@ fun TypeAheadSelectField(
     label: String,
     placeholder: String,
     modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val cleanQuery = value.trim()
@@ -72,10 +84,10 @@ fun TypeAheadSelectField(
     val showCreate = cleanQuery.isNotEmpty() && !exactMatchExists
     val showDropdown = expanded && (matches.isNotEmpty() || showCreate)
 
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    val density = LocalDensity.current
+    var fieldWidthPx by remember { mutableStateOf(0) }
+    var fieldHeightPx by remember { mutableStateOf(0) }
+    Box(modifier = modifier) {
         OutlinedTextField(
             value = value,
             onValueChange = {
@@ -85,23 +97,43 @@ fun TypeAheadSelectField(
             label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             singleLine = true,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             shape = RoundedCornerShape(DailyPlazaRadii.xl),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { coords ->
+                    fieldWidthPx = coords.size.width
+                    fieldHeightPx = coords.size.height
+                }
                 .onFocusChanged { focusState ->
                     expanded = focusState.isFocused
                 },
         )
 
         if (showDropdown) {
+            val gapPx = with(density) { 4.dp.roundToPx() }
+            val widthDp = with(density) { fieldWidthPx.toDp() }
+            Popup(
+                alignment = Alignment.TopStart,
+                offset = IntOffset(0, fieldHeightPx + gapPx),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = false),
+            ) {
             Surface(
                 shape = RoundedCornerShape(DailyPlazaRadii.xl),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.extendedColors.primaryBorder),
-                shadowElevation = 4.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .width(widthDp.coerceAtLeast(140.dp))
                     .heightIn(max = 180.dp),
             ) {
                 Column(
@@ -181,6 +213,7 @@ fun TypeAheadSelectField(
                         }
                     }
                 }
+            }
             }
         }
     }

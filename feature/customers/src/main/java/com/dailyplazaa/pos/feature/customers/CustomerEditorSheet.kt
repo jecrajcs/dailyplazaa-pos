@@ -48,7 +48,10 @@ import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
 import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
 import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
 import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
-import com.dailyplazaa.pos.core.designsystem.components.PosSheetCloseButton
+import androidx.compose.material3.HorizontalDivider
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetQuietCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetScaffold
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
 import com.dailyplazaa.pos.core.domain.model.Customer
@@ -83,60 +86,21 @@ fun CustomerEditorSheet(
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .padding(bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PosSheetScaffold(
+            title = stringResource(
+                if (isEditing) DesignR.string.customer_edit_sheet_title
+                else DesignR.string.customer_add_sheet_title,
+            ),
+            leading = {
+                PosSheetHeaderIcon(
+                    icon = if (isEditing) PosIcons.Pencil else PosIcons.UserRound,
+                )
+            },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(DailyPlazaRadii.lg),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, ext.primaryBorder),
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isEditing) PosIcons.Pencil else PosIcons.UserRound,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        text = stringResource(
-                            if (isEditing) DesignR.string.customer_edit_sheet_title
-                            else DesignR.string.customer_add_sheet_title,
-                        ),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    PosSheetCloseButton(onClick = onDismiss)
-                }
-            }
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_cs_step1_title),

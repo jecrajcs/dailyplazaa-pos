@@ -192,7 +192,7 @@ object PosSpotlightIds {
 
 enum class PosTutorialTourId(
     val prefKey: String,
-    @StringRes val readOnlyActionRes: Int? = null,
+    @param:StringRes val readOnlyActionRes: Int? = null,
     val version: Int = 1,
 ) {
     FULL_BILLING_JOURNEY("tour_full_billing", R.string.tutorial_read_only_action_billing),
@@ -2156,47 +2156,13 @@ fun PosTutorialMenuSheet(
 ) {
     val ext = MaterialTheme.extendedColors
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag(PosTestTags.TUTORIAL_MENU_SHEET),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PosSheetScaffold(
+            title = stringResource(R.string.tutorial_menu_title),
+            subtitle = stringResource(R.string.tutorial_menu_subtitle),
+            leading = { PosSheetHeaderIcon(icon = Icons.AutoMirrored.Outlined.HelpOutline) },
+            trailing = { PosSheetQuietCloseButton(onClick = onDismiss) },
+            modifier = Modifier.testTag(PosTestTags.TUTORIAL_MENU_SHEET),
         ) {
-            // Sheet Title
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, ext.primaryBorder),
-                    modifier = Modifier.size(42.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.tutorial_menu_title),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.tutorial_menu_subtitle),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
 
             // Quick 4-step Billing Journey Strip
             Surface(
@@ -2563,13 +2529,13 @@ fun PosSheetHelpButton(
     modifier: Modifier = Modifier,
 ) {
     if (!LocalHelpGuidesEnabled.current) return
-    PosSheetHeaderIconButton(
+    PosSheetActionIcon(
         icon = Icons.AutoMirrored.Outlined.HelpOutline,
         contentDescription = stringResource(R.string.tutorial_menu_title),
         onClick = onToggle,
         modifier = modifier,
-        active = expanded,
-        tinted = true,
+        tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        containerColor = if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else Color.Transparent,
     )
 }
 

@@ -47,6 +47,8 @@ internal object CartDraftSerializer {
             obj.put("brand", item.brand ?: JSONObject.NULL)
             obj.put("category", item.category ?: JSONObject.NULL)
             obj.put("iconKey", item.iconKey)
+            obj.put("imageUrl", item.imageUrl ?: JSONObject.NULL)
+            obj.put("localImagePath", item.localImagePath ?: JSONObject.NULL)
             itemsArr.put(obj)
         }
         root.put("items", itemsArr)
@@ -104,6 +106,8 @@ internal object CartDraftSerializer {
                 brand = obj.optNullableString("brand"),
                 category = obj.optNullableString("category"),
                 iconKey = iconKey,
+                imageUrl = obj.optNullableString("imageUrl"),
+                localImagePath = obj.optNullableString("localImagePath"),
             )
         } catch (_: Throwable) {
             null

@@ -155,6 +155,9 @@ data class CatalogItem(
     val brand: String? = null,
     val category: String? = null,
     val iconKey: String = "box",
+    val imageUrl: String? = null,
+    val localImagePath: String? = null,
+    val imageSource: String? = null,
 ) {
     val hasSavings: Boolean
         get() = mrp != null && mrp > rate
@@ -185,6 +188,8 @@ data class CartItem(
     val brand: String? = null,
     val category: String? = null,
     val iconKey: String = "box",
+    val imageUrl: String? = null,
+    val localImagePath: String? = null,
 ) {
     init {
         require(qty >= 1) { "Piece-based retail requires integer quantity >= 1" }
@@ -213,6 +218,9 @@ data class BillItem(
     val rate: Int,
     val qty: Int,
     val returnedQty: Int = 0,
+    val iconKey: String? = null,
+    val localImagePath: String? = null,
+    val imageUrl: String? = null,
 ) {
     val lineTotal: Int
         get() = rate * qty

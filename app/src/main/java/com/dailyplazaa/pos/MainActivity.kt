@@ -43,6 +43,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetQuietCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetScaffold
 import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
 import com.dailyplazaa.pos.core.designsystem.components.SpotlightStep
 import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
@@ -115,6 +118,7 @@ import com.dailyplazaa.pos.feature.settings.SettingsScreen
 import com.dailyplazaa.pos.feature.settings.SettingsViewModel
 import com.dailyplazaa.pos.feature.shop.ShopEffect
 import com.dailyplazaa.pos.feature.shop.ShopIntent
+import com.dailyplazaa.pos.feature.shop.CatalogUpdateSheet
 import com.dailyplazaa.pos.feature.shop.ShopProfileScreen
 import com.dailyplazaa.pos.feature.shop.ShopViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -630,7 +634,7 @@ private fun DailyPlazaPosApp(
     val activeSheetDepth = remember { mutableIntStateOf(0) }
     val spotlightRegistry = remember { SpotlightRegistry() }
     var helpGuidesEnabled by remember { mutableStateOf(PosTutorialPrefs.isHelpGuidesEnabled(context)) }
-    var showTutorialMenu by remember { mutableStateOf(false) }
+    var showTutorialMenu by rememberSaveable { mutableStateOf(false) }
     var activeTutorialTour by remember { mutableStateOf<PosTutorialTourId?>(null) }
     var activeTutorialAutoMode by remember { mutableStateOf(false) }
     var completedTours by remember {
@@ -663,10 +667,10 @@ private fun DailyPlazaPosApp(
     LaunchedEffect(showHisaabSheet) {
         hisaabVm.setActive(showHisaabSheet)
     }
-    var showVoiceSheet by remember { mutableStateOf(false) }
+    var showVoiceSheet by rememberSaveable { mutableStateOf(false) }
     var isVoiceListening by remember { mutableStateOf(false) }
     var voiceFabToggleSignal by remember { mutableIntStateOf(0) }
-    var showPhotoSourceSheet by remember { mutableStateOf(false) }
+    var showPhotoSourceSheet by rememberSaveable { mutableStateOf(false) }
     var pendingCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingPermission by remember { mutableStateOf<PosPermission?>(null) }
     var pendingPermissionCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -692,6 +696,7 @@ private fun DailyPlazaPosApp(
     val permSkippedMsg = context.getString(DesignR.string.perm_denied_snackbar)
     val settingsLabel = context.getString(DesignR.string.settings_action)
     val viewLabel = context.getString(DesignR.string.view_action)
+    val undoLabel = context.getString(DesignR.string.undo_action)
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -737,13 +742,17 @@ private fun DailyPlazaPosApp(
                     scope.launch {
                         val res = snackbarHostState.showSnackbar(
                             message = context.getString(DesignR.string.bill_saved_toast, effect.billNo, effect.total),
-                            actionLabel = viewLabel,
-                            duration = SnackbarDuration.Short,
+                            actionLabel = if (effect.canUndo) undoLabel else viewLabel,
+                            duration = if (effect.canUndo) SnackbarDuration.Long else SnackbarDuration.Short,
                         )
                         if (res == SnackbarResult.ActionPerformed) {
                             showHisaabSheet = false
-                            selectedTab = PosTab.BILL_BOOK
-                            currentRoute = AppRoute.BILL_BOOK
+                            if (effect.canUndo) {
+                                billingVm.onIntent(BillingIntent.UndoLastBillToDraft)
+                            } else {
+                                selectedTab = PosTab.BILL_BOOK
+                                currentRoute = AppRoute.BILL_BOOK
+                            }
                         }
                     }
                 }
@@ -752,6 +761,9 @@ private fun DailyPlazaPosApp(
                 }
                 is BillingEffect.ShowBarcodeNotFound -> {
                     showPosToast(context, context.getString(DesignR.string.barcode_not_found_toast, effect.barcode))
+                }
+                BillingEffect.ShowBillUndoneToast -> {
+                    showPosToast(context, context.getString(DesignR.string.bill_undone_to_draft_toast))
                 }
                 is BillingEffect.ShowMessageToast -> showPosToast(context, effect.message)
                 is BillingEffect.ShowCustomerBlocked -> {
@@ -965,16 +977,20 @@ private fun DailyPlazaPosApp(
                                         )
                                     }
                                 }
-                                AppRoute.BILL_BOOK -> {
+                                AppRoute.BILL_BOOK -> if (billBookState.allBills.isNotEmpty() || billBookState.searchQuery.isNotBlank()) {
                                     {
                                         BillBookTopFilterHeader(
                                             state = billBookState,
                                             onIntent = billBookVm::onIntent,
                                             onOpenReceiptReturnTour = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.RECEIPT_RETURN_JOURNEY }) else null,
+                                            onNewBill = {
+                                                selectedTab = PosTab.BILL
+                                                currentRoute = AppRoute.BILLING
+                                            },
                                         )
                                     }
-                                }
-                                AppRoute.CUSTOMERS -> {
+                                } else null
+                                AppRoute.CUSTOMERS -> if (customersState.totalCustomers > 0 || customersState.searchQuery.isNotBlank()) {
                                     {
                                         CustomersTopHeader(
                                             state = customersState,
@@ -984,7 +1000,7 @@ private fun DailyPlazaPosApp(
                                             onReadOnlyBlocked = notifyReadOnlyBlocked,
                                         )
                                     }
-                                }
+                                } else null
                                 else -> null
                             },
                         )
@@ -1045,7 +1061,7 @@ private fun DailyPlazaPosApp(
                 PosTabContentHost(
                     innerPadding = innerPadding,
                     floatingContent = when (currentRoute) {
-                        AppRoute.BILLING -> {
+                        AppRoute.BILLING -> if (!showVoiceSheet) {
                             {
                                 DraggableVoiceFab(
                                     checkoutDockVisible = checkoutDockVisible && !showVoiceSheet,
@@ -1065,6 +1081,8 @@ private fun DailyPlazaPosApp(
                                     },
                                 )
                             }
+                        } else {
+                            null
                         }
                         else -> null
                     },
@@ -1106,6 +1124,10 @@ private fun DailyPlazaPosApp(
                             onIntent = billBookVm::onIntent,
                             onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.BILLBOOK_BASIC_JOURNEY }) else null,
                             onOpenReceiptReturnTour = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.RECEIPT_RETURN_JOURNEY }) else null,
+                            onNewBill = {
+                                selectedTab = PosTab.BILL
+                                currentRoute = AppRoute.BILLING
+                            },
                             showTopFilterHeader = false,
                             isReadOnly = isReadOnly,
                             onReadOnlyBlocked = notifyReadOnlyBlocked,
@@ -1136,6 +1158,8 @@ private fun DailyPlazaPosApp(
                             onResetDemoDb = settingsVm::resetDemoDatabase,
                             onWipeAll = settingsVm::wipeAll,
                             onOpenSupport = settingsVm::openSupportEmail,
+                            catalogCount = billingState.catalog.size,
+                            onOpenCatalog = { shopVm.onIntent(ShopIntent.OpenCatalogSheet(true)) },
                             helpGuidesEnabled = helpGuidesEnabled,
                             onSetHelpGuidesEnabled = { enabled ->
                                 helpGuidesEnabled = enabled
@@ -1249,6 +1273,21 @@ private fun DailyPlazaPosApp(
             }
         }
 
+        if (shopState.showCatalogSheet && !isShopScreen) {
+            CatalogUpdateSheet(
+                state = shopState,
+                isReadOnly = isReadOnly,
+                onSaveItem = {
+                    if (isReadOnly) {
+                        notifyReadOnlyBlocked(context.getString(DesignR.string.read_only_action_save_catalog))
+                    } else {
+                        shopVm.onIntent(ShopIntent.UpsertCatalogItem(it))
+                    }
+                },
+                onDismiss = { shopVm.onIntent(ShopIntent.OpenCatalogSheet(false)) },
+            )
+        }
+
         // In-window Voice Assistant Sheet (renders below DraggableVoiceFab so the SAME FAB stays outside & morphs Speak <-> Pause!)
         if (showVoiceSheet) {
             GlobalVoiceSheet(
@@ -1300,6 +1339,23 @@ private fun DailyPlazaPosApp(
                     isVoiceListening = false
                 },
             )
+            if (currentRoute == AppRoute.BILLING && !isShopScreen) {
+                DraggableVoiceFab(
+                    checkoutDockVisible = false,
+                    isListening = !isReadOnly && isVoiceListening,
+                    constrainToContainer = false,
+                    modifier = Modifier
+                        .zIndex(80f)
+                        .alpha(if (isReadOnly) 0.45f else 1f),
+                    onClick = {
+                        if (isReadOnly) {
+                            notifyBillingReadOnlyBlocked()
+                        } else {
+                            voiceFabToggleSignal += 1
+                        }
+                    },
+                )
+            }
         }
 
 
@@ -1429,8 +1485,8 @@ private fun DailyPlazaPosApp(
         HisaabSheet(
             state = hisaabState,
             onSaveUncatalogued = {
-                hisaabVm.saveUncataloguedToCatalog()
                 showHisaabSheet = false
+                shopVm.onIntent(ShopIntent.OpenCatalogSheet(true))
             },
             onRemindOverdue = {
                 showHisaabSheet = false
@@ -1449,16 +1505,14 @@ private fun DailyPlazaPosApp(
     // Shop Photo Source Sheet: Camera (TakePicture + FileProvider) OR Gallery (PickVisualMedia)
     if (showPhotoSourceSheet) {
         PosModalBottomSheet(onDismissRequest = { showPhotoSourceSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            PosSheetScaffold(
+                title = stringResource(DesignR.string.photo_source_title),
+                leading = { PosSheetHeaderIcon(icon = PosIcons.Camera) },
+                trailing = { PosSheetQuietCloseButton(onClick = { showPhotoSourceSheet = false }) },
+                scrollable = false,
+                showDividers = false,
+                contentSpacing = 10.dp,
             ) {
-                Text(
-                    text = stringResource(DesignR.string.photo_source_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
                 Surface(
                     onClick = {
                         showPhotoSourceSheet = false

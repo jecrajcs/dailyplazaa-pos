@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -71,7 +72,9 @@ import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
 import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
-import com.dailyplazaa.pos.core.designsystem.components.PosSheetCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetQuietCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetScaffold
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.components.PosVerifiedBadge
 import com.dailyplazaa.pos.core.designsystem.components.WhatsAppVectorIcon
@@ -102,28 +105,29 @@ private fun CustomersKpiStrip(
         CustomerKpiTile(
             label = stringResource(DesignR.string.customers_kpi_total),
             value = state.totalCustomers.toString(),
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            borderColor = ext.primaryBorder,
-            labelColor = MaterialTheme.colorScheme.primary,
+            containerColor = MaterialTheme.colorScheme.surface,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
             valueColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
+        val hasDue = state.totalPendingUdhaar > 0
         CustomerKpiTile(
             label = stringResource(DesignR.string.customers_kpi_due),
             value = "₹${state.totalPendingUdhaar}",
-            containerColor = ext.warningContainer,
-            borderColor = ext.warningBorder,
-            labelColor = ext.warningDark,
-            valueColor = ext.warningDark,
+            containerColor = if (hasDue) ext.warningContainer else MaterialTheme.colorScheme.surface,
+            borderColor = if (hasDue) ext.warningBorder else MaterialTheme.colorScheme.outlineVariant,
+            labelColor = if (hasDue) ext.warningDark else MaterialTheme.colorScheme.onSurfaceVariant,
+            valueColor = if (hasDue) ext.warningDark else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         CustomerKpiTile(
             label = stringResource(DesignR.string.customers_kpi_overdue),
             value = state.overdueCount.toString(),
-            containerColor = if (state.overdueCount > 0) MaterialTheme.colorScheme.errorContainer else ext.successContainer,
-            borderColor = if (state.overdueCount > 0) ext.errorBorder else ext.successBorder,
-            labelColor = if (state.overdueCount > 0) ext.errorDark else ext.successDark,
-            valueColor = if (state.overdueCount > 0) ext.errorDark else ext.successDark,
+            containerColor = if (state.overdueCount > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
+            borderColor = if (state.overdueCount > 0) ext.errorBorder else MaterialTheme.colorScheme.outlineVariant,
+            labelColor = if (state.overdueCount > 0) ext.errorDark else MaterialTheme.colorScheme.onSurfaceVariant,
+            valueColor = if (state.overdueCount > 0) ext.errorDark else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
     }
@@ -196,20 +200,33 @@ fun CustomersTopHeader(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                val chips = listOf(
-                    Triple(CustomerFilter.ALL, stringResource(DesignR.string.customers_filter_all, state.totalCustomers), PosFilterChipTone.NEUTRAL),
-                    Triple(CustomerFilter.DUE, stringResource(DesignR.string.customers_filter_due, state.dueCount), PosFilterChipTone.WARNING),
-                    Triple(CustomerFilter.OVERDUE, stringResource(DesignR.string.customers_filter_overdue, state.overdueCount), PosFilterChipTone.ERROR),
-                    Triple(CustomerFilter.CLEAR, stringResource(DesignR.string.customers_filter_clear, state.clearCount), PosFilterChipTone.SUCCESS),
+                PosFilterChip(
+                    label = stringResource(DesignR.string.customers_filter_all, 0).substringBefore(" (").trim(),
+                    active = state.filter == CustomerFilter.ALL,
+                    tone = PosFilterChipTone.NEUTRAL,
+                    onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.ALL)) },
                 )
-                chips.forEach { (filter, label, tone) ->
-                    PosFilterChip(
-                        label = label,
-                        active = state.filter == filter,
-                        tone = tone,
-                        onClick = { onIntent(CustomersIntent.SetFilter(filter)) },
-                    )
-                }
+                PosFilterChip(
+                    label = stringResource(DesignR.string.customers_filter_due, 0).substringBefore(" (").trim(),
+                    count = state.dueCount,
+                    active = state.filter == CustomerFilter.DUE,
+                    tone = PosFilterChipTone.WARNING,
+                    onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.DUE)) },
+                )
+                PosFilterChip(
+                    label = stringResource(DesignR.string.customers_filter_overdue, 0).substringBefore(" (").trim(),
+                    count = state.overdueCount,
+                    active = state.filter == CustomerFilter.OVERDUE,
+                    tone = PosFilterChipTone.ERROR,
+                    onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.OVERDUE)) },
+                )
+                PosFilterChip(
+                    label = stringResource(DesignR.string.customers_filter_clear, 0).substringBefore(" (").trim(),
+                    count = state.clearCount,
+                    active = state.filter == CustomerFilter.CLEAR,
+                    tone = PosFilterChipTone.SUCCESS,
+                    onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.CLEAR)) },
+                )
             }
             if (onOpenTutorials != null) {
                 Surface(
@@ -217,15 +234,15 @@ fun CustomersTopHeader(
                     shape = CircleShape,
                     color = Color.Transparent,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(44.dp)
                         .testTag(PosTestTags.CUSTOMERS_TUTORIAL_BTN),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                             contentDescription = stringResource(DesignR.string.tutorial_menu_title),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(19.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -269,13 +286,20 @@ fun CustomersScreen(
         }
 
         if (state.filteredItems.isEmpty()) {
-            CustomersKpiStrip(
-                state = state,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
-            )
+            if (state.totalCustomers > 0) {
+                CustomersKpiStrip(
+                    state = state,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                )
+            }
             CustomersEmptyState(
                 query = state.searchQuery,
                 isReadOnly = isReadOnly,
+                hasFilteredOut = state.totalCustomers > 0 && (state.filter != CustomerFilter.ALL || state.searchQuery.isNotBlank()),
+                onClearFilters = {
+                    onIntent(CustomersIntent.SetFilter(CustomerFilter.ALL))
+                    onIntent(CustomersIntent.SetSearch(""))
+                },
                 onAddCustomer = { if (isReadOnly) onReadOnlyBlocked(actionAddCustomer) else onIntent(CustomersIntent.OpenEditor(null)) },
                 onOpenTutorials = onOpenTutorials,
                 modifier = Modifier
@@ -310,6 +334,22 @@ fun CustomersScreen(
                             Modifier
                         },
                     )
+                }
+                if (state.filteredItems.size >= 50) {
+                    item(key = "customers_end_footer") {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = "— ${state.filteredItems.size} —",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -767,7 +807,7 @@ private fun CustomerListCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = PosIcons.Receipt,
+                                imageVector = PosIcons.ReceiptIndianRupee,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(15.dp),
@@ -809,71 +849,105 @@ private fun CustomerListCard(
 private fun CustomersEmptyState(
     query: String,
     isReadOnly: Boolean = false,
+    hasFilteredOut: Boolean = false,
+    onClearFilters: () -> Unit = {},
     onAddCustomer: () -> Unit,
     onOpenTutorials: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    PosEmptyState(
-        icon = if (query.isNotBlank()) PosIcons.Search else PosIcons.Users,
-        title = stringResource(
-            if (query.isNotBlank()) DesignR.string.customers_no_match_title
-            else DesignR.string.customers_empty_title,
-        ),
-        subtitle = if (query.isNotBlank()) {
-            stringResource(DesignR.string.customers_no_match_subtitle, query)
-        } else {
-            stringResource(DesignR.string.customers_empty_subtitle)
-        },
-        modifier = modifier,
-    ) {
-        Button(
-            onClick = onAddCustomer,
-            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-            modifier = Modifier
-                .padding(top = 4.dp)
-                .defaultMinSize(minHeight = 44.dp)
-                .alpha(if (isReadOnly) 0.45f else 1f)
-                .spotlightTarget(PosSpotlightIds.CUSTOMERS_EMPTY_ADD_BTN),
+    Box(modifier = modifier.fillMaxWidth()) {
+        PosEmptyState(
+            icon = if (query.isNotBlank()) PosIcons.Search else PosIcons.Users,
+            title = stringResource(
+                when {
+                    query.isNotBlank() -> DesignR.string.customers_no_match_title
+                    hasFilteredOut -> DesignR.string.customers_filter_empty_title
+                    else -> DesignR.string.customers_empty_title
+                },
+            ),
+            subtitle = when {
+                query.isNotBlank() -> stringResource(DesignR.string.customers_no_match_subtitle, query)
+                hasFilteredOut -> stringResource(DesignR.string.customers_filter_empty_subtitle)
+                else -> stringResource(DesignR.string.customers_empty_subtitle)
+            },
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Icon(
-                imageVector = PosIcons.UserPlus,
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .size(16.dp),
-            )
-            Text(
-                text = stringResource(DesignR.string.customer_add_sheet_title),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-            )
+            if (hasFilteredOut) {
+                OutlinedButton(
+                    onClick = onClearFilters,
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .defaultMinSize(minHeight = 42.dp),
+                ) {
+                    Icon(
+                        imageVector = PosIcons.X,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(DesignR.string.clear_filter_cta),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    )
+                }
+            } else {
+                Button(
+                    onClick = onAddCustomer,
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .defaultMinSize(minHeight = 44.dp)
+                        .alpha(if (isReadOnly) 0.45f else 1f)
+                        .spotlightTarget(PosSpotlightIds.CUSTOMERS_EMPTY_ADD_BTN),
+                ) {
+                    Icon(
+                        imageVector = PosIcons.UserPlus,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(DesignR.string.customer_add_sheet_title),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    )
+                }
+            }
         }
         if (onOpenTutorials != null && query.isBlank()) {
-            val ext = MaterialTheme.extendedColors
             Surface(
                 onClick = onOpenTutorials,
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, ext.primaryBorder),
+                color = Color.Transparent,
                 modifier = Modifier
-                    .padding(top = 6.dp)
-                    .defaultMinSize(minHeight = 40.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(end = 12.dp, top = 8.dp)
+                    .defaultMinSize(minHeight = 36.dp)
                     .testTag(PosTestTags.CUSTOMERS_TUTORIAL_BTN),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = PosIcons.Lightbulb,
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp),
                     )
                     Text(
                         text = stringResource(DesignR.string.tutorial_customers_empty_cta),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -903,73 +977,44 @@ private fun CustomerDetailSheet(
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = cust.name,
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (cust.isVerified) {
-                            PosVerifiedBadge()
-                        }
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = PosIcons.Clock,
-                            contentDescription = null,
-                            tint = ext.onSurfaceMuted,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = stringResource(DesignR.string.customers_last_visit, formatLastVisitText(cust.lastVisitAt)),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ext.onSurfaceMuted,
-                        )
-                    }
-                    if (hasMobile) {
-                        Text(
-                            text = cust.phone,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+        PosSheetScaffold(
+            title = cust.name,
+            subtitleContent = {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    PosSheetCloseButton(onClick = onDismiss)
+                    if (cust.isVerified) {
+                        PosVerifiedBadge()
+                    }
+                    Icon(
+                        imageVector = PosIcons.Clock,
+                        contentDescription = null,
+                        tint = ext.onSurfaceMuted,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = stringResource(DesignR.string.customers_last_visit, formatLastVisitText(cust.lastVisitAt)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ext.onSurfaceMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-            }
+                if (hasMobile) {
+                    Text(
+                        text = cust.phone,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            leading = { PosSheetHeaderIcon(icon = PosIcons.UserRound) },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
+        ) {
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_cs_step2_title),
@@ -1116,7 +1161,7 @@ private fun CustomerDetailSheet(
                             .defaultMinSize(minHeight = 46.dp)
                             .alpha(detailWriteAlpha),
                     ) {
-                        Icon(PosIcons.Receipt, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(16.dp))
+                        Icon(PosIcons.ReceiptIndianRupee, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(16.dp))
                         Text(stringResource(DesignR.string.customers_action_new_bill), fontWeight = FontWeight.ExtraBold)
                     }
                 }
@@ -1136,7 +1181,7 @@ private fun CustomerDetailSheet(
                             .defaultMinSize(minHeight = 44.dp)
                             .alpha(secondaryWriteAlpha),
                     ) {
-                        Icon(PosIcons.Receipt, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(15.dp))
+                        Icon(PosIcons.ReceiptIndianRupee, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(15.dp))
                         Text(stringResource(DesignR.string.customers_action_new_bill), fontWeight = FontWeight.Bold)
                     }
                 }
@@ -1406,37 +1451,15 @@ private fun CustomerReminderSheet(
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .padding(bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PosSheetScaffold(
+            title = stringResource(DesignR.string.customers_reminder_title),
+            subtitle = listOf(cust.name, cust.phone).filter { it.isNotBlank() }.joinToString(" • "),
+            leading = { PosSheetHeaderIcon(icon = PosIcons.Bell) },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(DesignR.string.customers_reminder_title),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    )
-                    Text(
-                        text = listOf(cust.name, cust.phone).filter { it.isNotBlank() }.joinToString(" • "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    PosSheetCloseButton(onClick = onDismiss)
-                }
-            }
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_cs_step3_title),
@@ -1632,55 +1655,21 @@ private fun CustomerOtpVerifySheet(
 
     var showSheetHelp by remember { mutableStateOf(false) }
     PosModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PosSheetScaffold(
+            title = stringResource(DesignR.string.customers_otp_sheet_title),
+            subtitle = "${customer.name} • $maskedPhone",
+            leading = {
+                PosSheetHeaderIcon(
+                    icon = PosIcons.ShieldCheck,
+                    containerColor = ext.infoContainer,
+                    contentColor = ext.info,
+                )
+            },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        color = ext.infoContainer,
-                        border = BorderStroke(1.dp, ext.info.copy(alpha = 0.35f)),
-                        modifier = Modifier.size(38.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(PosIcons.ShieldCheck, contentDescription = null, tint = ext.info, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    Column {
-                        Text(
-                            text = stringResource(DesignR.string.customers_otp_sheet_title),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        )
-                        Text(
-                            text = "${customer.name} • $maskedPhone",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    PosSheetCloseButton(onClick = onDismiss, destructive = true)
-                }
-            }
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_cs_step4_title),

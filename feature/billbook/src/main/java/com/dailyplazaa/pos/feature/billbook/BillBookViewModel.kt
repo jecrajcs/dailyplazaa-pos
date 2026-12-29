@@ -3,6 +3,7 @@ package com.dailyplazaa.pos.feature.billbook
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dailyplazaa.pos.core.domain.model.Bill
+import com.dailyplazaa.pos.core.domain.model.CatalogItem
 import com.dailyplazaa.pos.core.domain.model.PaymentMode
 import com.dailyplazaa.pos.core.domain.model.RefundMode
 import com.dailyplazaa.pos.core.domain.model.ReminderChannel
@@ -35,6 +36,7 @@ enum class BillFilter {
 data class BillBookUiState(
     val allBills: List<Bill> = emptyList(),
     val filter: BillFilter = BillFilter.ALL,
+    val searchQuery: String = "",
     val expandedBillId: String? = null,
     val settleTarget: Bill? = null,
     val returnTarget: Bill? = null,
@@ -43,6 +45,7 @@ data class BillBookUiState(
     val includeSmsLink: Boolean = true,
     val shopName: String = "Daily Plazaa POS",
     val returnsEnabled: Boolean = true,
+    val catalogById: Map<String, CatalogItem> = emptyMap(),
 ) {
     val allCount: Int get() = allBills.size
     val creditCount: Int get() = allBills.count { it.udhaarAmt > 0 && it.status.name == "ACTIVE" }
@@ -50,16 +53,27 @@ data class BillBookUiState(
     val upiCount: Int get() = allBills.count { it.mode == PaymentMode.UPI }
 
     val filteredBills: List<Bill>
-        get() = when (filter) {
-            BillFilter.ALL -> allBills
-            BillFilter.CREDIT -> allBills.filter { it.udhaarAmt > 0 || it.mode == PaymentMode.CREDIT }
-            BillFilter.CASH -> allBills.filter { it.mode == PaymentMode.CASH || (it.mode == PaymentMode.SPLIT && it.cashAmt > 0) }
-            BillFilter.UPI -> allBills.filter { it.mode == PaymentMode.UPI || (it.mode == PaymentMode.SPLIT && it.upiAmt > 0) }
+        get() {
+            val byFilter = when (filter) {
+                BillFilter.ALL -> allBills
+                BillFilter.CREDIT -> allBills.filter { it.udhaarAmt > 0 || it.mode == PaymentMode.CREDIT }
+                BillFilter.CASH -> allBills.filter { it.mode == PaymentMode.CASH || (it.mode == PaymentMode.SPLIT && it.cashAmt > 0) }
+                BillFilter.UPI -> allBills.filter { it.mode == PaymentMode.UPI || (it.mode == PaymentMode.SPLIT && it.upiAmt > 0) }
+            }
+            val q = searchQuery.trim().lowercase().removePrefix("#")
+            if (q.isEmpty()) return byFilter
+            return byFilter.filter { bill ->
+                bill.billNo.toString().contains(q) ||
+                    (bill.customerName?.lowercase()?.contains(q) == true) ||
+                    (bill.customerPhone?.contains(q) == true) ||
+                    bill.items.any { it.itemName.lowercase().contains(q) }
+            }
         }
 }
 
 sealed interface BillBookIntent {
     data class SetFilter(val filter: BillFilter) : BillBookIntent
+    data class SetSearch(val query: String) : BillBookIntent
     data class ToggleExpand(val billId: String) : BillBookIntent
     data class OpenSettle(val bill: Bill?) : BillBookIntent
     data class ConfirmSettle(val bill: Bill, val mode: PaymentMode, val amount: Int) : BillBookIntent
@@ -108,18 +122,23 @@ class BillBookViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             combine(
-                repository.observeBills(),
-                repository.observeSettings(),
-                repository.observeShop(),
-            ) { bills, settings, shop ->
-                Triple(bills, settings, shop)
-            }.collect { (bills, settings, shop) ->
+                combine(
+                    repository.observeBills(),
+                    repository.observeSettings(),
+                    repository.observeShop(),
+                ) { bills, settings, shop -> Triple(bills, settings, shop) },
+                repository.observeCatalog(),
+            ) { (bills, settings, shop), catalog ->
+                Pair(Triple(bills, settings, shop), catalog.associateBy { it.itemId })
+            }.collect { (triple, byId) ->
+                val (bills, settings, shop) = triple
                 _uiState.update { state ->
                     state.copy(
                         allBills = bills,
                         minUnblockPct = settings.minUnblockPct,
                         includeSmsLink = settings.includeSmsLink,
                         shopName = shop.displayName.ifBlank { "Daily Plazaa POS" },
+                        catalogById = byId,
                     )
                 }
             }
@@ -140,6 +159,7 @@ class BillBookViewModel @Inject constructor(
         }
         when (intent) {
             is BillBookIntent.SetFilter -> _uiState.update { it.copy(filter = intent.filter) }
+            is BillBookIntent.SetSearch -> _uiState.update { it.copy(searchQuery = intent.query) }
             is BillBookIntent.ToggleExpand -> _uiState.update {
                 it.copy(expandedBillId = if (it.expandedBillId == intent.billId) null else intent.billId)
             }

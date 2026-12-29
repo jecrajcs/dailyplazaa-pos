@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.CardGiftcard
@@ -68,7 +69,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetQuietCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetScaffold
 import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
@@ -235,6 +239,8 @@ fun SettingsScreen(
     isPromoRefreshing: Boolean = false,
     onRefreshPromoStatus: (() -> Unit)? = null,
     onOpenPromoExtension: (() -> Unit)? = null,
+    catalogCount: Int = 0,
+    onOpenCatalog: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val ext = MaterialTheme.extendedColors
@@ -403,6 +409,61 @@ fun SettingsScreen(
             }
         }
 
+        if (onOpenCatalog != null) {
+            item {
+                Surface(
+                    onClick = onOpenCatalog,
+                    shape = RoundedCornerShape(DailyPlazaRadii.xxl),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, ext.primaryBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(DailyPlazaRadii.xl))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = PosIcons.Package,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.settings_catalog_title, catalogCount),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.settings_catalog_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
         // Section 1 — Preferences (first & most important, header outside card)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -737,6 +798,15 @@ fun SettingsScreen(
             }
         }
 
+        item {
+            Text(
+                text = stringResource(DesignR.string.settings_open_food_facts_attribution),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
         // Section 5 — Debug-Only Live Data Summary Card (hidden in Release Play Store builds)
         if (BuildConfig.DEBUG) {
             item {
@@ -797,13 +867,11 @@ fun SettingsScreen(
 
     if (showPrivacyDialog) {
         PosModalBottomSheet(onDismissRequest = { showPrivacyDialog = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            PosSheetScaffold(
+                title = stringResource(DesignR.string.settings_privacy_policy),
+                leading = { PosSheetHeaderIcon(icon = PosIcons.ShieldCheck) },
+                trailing = { PosSheetQuietCloseButton(onClick = { showPrivacyDialog = false }) },
             ) {
-                Text(stringResource(DesignR.string.settings_privacy_policy), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(DesignR.string.privacy_policy_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(
                     onClick = { showPrivacyDialog = false },
@@ -817,13 +885,11 @@ fun SettingsScreen(
     }
     if (showTermsDialog) {
         PosModalBottomSheet(onDismissRequest = { showTermsDialog = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            PosSheetScaffold(
+                title = stringResource(DesignR.string.settings_terms_of_use),
+                leading = { PosSheetHeaderIcon(icon = PosIcons.BookOpen) },
+                trailing = { PosSheetQuietCloseButton(onClick = { showTermsDialog = false }) },
             ) {
-                Text(stringResource(DesignR.string.settings_terms_of_use), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(DesignR.string.terms_of_use_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(
                     onClick = { showTermsDialog = false },

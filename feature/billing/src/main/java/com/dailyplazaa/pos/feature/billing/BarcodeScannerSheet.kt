@@ -38,11 +38,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FlashOff
-import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.rounded.FlashlightOff
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.AddShoppingCart
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,19 +78,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
+import com.dailyplazaa.pos.core.designsystem.components.PosIcons
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetActionIcon
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetQuietCloseButton
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetScaffold
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetInlineHelpCard
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetTourId
 import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
 import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
 import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
-import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
+import com.dailyplazaa.pos.core.designsystem.components.CatalogItemForm
+import com.dailyplazaa.pos.core.designsystem.components.CatalogItemFormDraft
+import com.dailyplazaa.pos.core.domain.ports.BarcodeProductSuggestion
+import com.dailyplazaa.pos.core.domain.rules.MoneyFormat
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
 import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
@@ -111,8 +122,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Composable
 fun BarcodeScannerSheet(
     unmatchedBarcode: String?,
+    suggestedBarcodeName: String? = null,
+    suggestedBarcodeProduct: BarcodeProductSuggestion? = null,
+    isSavingQuickAdd: Boolean = false,
+    brandOptions: List<String> = emptyList(),
+    variantOptions: List<String> = emptyList(),
+    categoryOptions: List<String> = emptyList(),
     onBarcodeScanned: (String) -> Unit,
-    onQuickAddBarcodeItem: (barcode: String, name: String, rate: Int) -> Unit,
+    onQuickAddBarcodeItem: (CatalogItemFormDraft) -> Unit,
     onDismissUnmatched: () -> Unit,
     onRequestCameraPermission: () -> Unit,
     onDismiss: () -> Unit,
@@ -133,13 +150,14 @@ fun BarcodeScannerSheet(
     var cameraError by remember { mutableStateOf<String?>(null) }
     var manualBarcode by rememberSaveable { mutableStateOf("") }
     var lastDecoded by remember { mutableStateOf<String?>(null) }
+    var lastScannedAtMs by remember { mutableStateOf(0L) }
     val scanInFlight = remember { AtomicBoolean(false) }
 
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val scannerClient = remember { BarcodeScanning.getClient() }
 
     // Unblock scanner if user dismissed an unmatched barcode prompt to keep scanning
-    LaunchedEffect(unmatchedBarcode) {
+    LaunchedEffect(unmatchedBarcode, lastDecoded) {
         if (unmatchedBarcode == null && lastDecoded != null) {
             delay(BeepSoundPlayer.DEBOUNCE_MS)
             scanInFlight.set(false)
@@ -188,83 +206,46 @@ fun BarcodeScannerSheet(
             .heightIn(max = maxHeight)
             .testTag(PosTestTags.SCANNER_SHEET),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(ext.success.copy(alpha = dotAlpha)),
-                    )
-                    Column {
-                        Text(
-                            text = stringResource(DesignR.string.scanner_title),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(DesignR.string.scanner_subtitle),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+        PosSheetScaffold(
+            title = stringResource(DesignR.string.scanner_title),
+            subtitleContent = {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                    Surface(
-                        onClick = { torchEnabled = !torchEnabled },
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        color = if (torchEnabled) ext.warningContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, if (torchEnabled) ext.warningBorder else MaterialTheme.colorScheme.outlineVariant),
+                    Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .spotlightTarget(PosSpotlightIds.SHEET_SCANNER_TORCH)
-                            .testTag(PosTestTags.SCANNER_TORCH_BTN),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (torchEnabled) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff,
-                                contentDescription = stringResource(DesignR.string.scanner_torch),
-                                tint = if (torchEnabled) ext.warningDark else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
-                            Text(
-                                text = stringResource(DesignR.string.close_short),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(ext.success.copy(alpha = dotAlpha)),
+                    )
+                    Text(
+                        text = stringResource(DesignR.string.scanner_subtitle),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-            }
+            },
+            leading = { PosSheetHeaderIcon(icon = PosIcons.ScanBarcode) },
+            trailing = {
+                PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
+                PosSheetActionIcon(
+                    icon = if (torchEnabled) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                    contentDescription = stringResource(DesignR.string.scanner_torch),
+                    onClick = { torchEnabled = !torchEnabled },
+                    tint = if (torchEnabled) ext.warningDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                    containerColor = if (torchEnabled) ext.warningContainer else Color.Transparent,
+                    modifier = Modifier
+                        .spotlightTarget(PosSpotlightIds.SHEET_SCANNER_TORCH)
+                        .testTag(PosTestTags.SCANNER_TORCH_BTN),
+                )
+                PosSheetQuietCloseButton(onClick = onDismiss)
+            },
+            scrollable = true,
+            contentSpacing = 12.dp,
+        ) {
             PosSheetInlineHelpCard(
                 visible = showSheetHelp,
                 title = stringResource(DesignR.string.tutorial_bs_step1_title),
@@ -275,11 +256,11 @@ fun BarcodeScannerSheet(
                 onDismiss = { showSheetHelp = false },
             )
 
-            // Compact Manual Barcode Entry Bar (inline Add button inside input, above camera preview)
-            Surface(
+            // Compact Manual Barcode Entry Bar (replaced by Scanned/Rescan strip when filling the new-barcode form)
+            if (unmatchedBarcode == null) Surface(
                 shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -300,7 +281,7 @@ fun BarcodeScannerSheet(
                             Text(
                                 text = stringResource(DesignR.string.scanner_manual_hint),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = ext.onSurfaceMuted,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -361,8 +342,58 @@ fun BarcodeScannerSheet(
                 }
             }
 
-            // Live Camera Viewfinder
-            Box(
+            // Release CameraX immediately when filling the new-barcode form; auto-resumes on save/dismiss
+            LaunchedEffect(unmatchedBarcode) {
+                if (unmatchedBarcode != null) {
+                    runCatching { activeProvider?.unbindAll() }
+                } else {
+                    scanInFlight.set(false)
+                }
+            }
+
+            // Live Camera Viewfinder (paused when unmatchedBarcode form is open to save battery & avoid camera conflict)
+            if (unmatchedBarcode != null) {
+                Surface(
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(DesignR.string.scanner_status_scanned, unmatchedBarcode),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Surface(
+                            onClick = {
+                                onDismissUnmatched()
+                                scanInFlight.set(false)
+                            },
+                            shape = RoundedCornerShape(DailyPlazaRadii.lg),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(DesignR.string.scanner_rescan),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(196.dp)
@@ -422,8 +453,11 @@ fun BarcodeScannerSheet(
                                                         .firstOrNull { !it.rawValue.isNullOrBlank() }
                                                         ?.rawValue
                                                         ?.trim()
-                                                    if (!value.isNullOrBlank() && scanInFlight.compareAndSet(false, true)) {
+                                                    val now = System.currentTimeMillis()
+                                                    val isSameCooldown = value == lastDecoded && (now - lastScannedAtMs) < 2000L
+                                                    if (!value.isNullOrBlank() && !isSameCooldown && scanInFlight.compareAndSet(false, true)) {
                                                         lastDecoded = value
+                                                        lastScannedAtMs = now
                                                         onBarcodeScanned(value)
                                                     }
                                                 }
@@ -561,10 +595,26 @@ fun BarcodeScannerSheet(
                 }
             }
 
-            // Inline Quick-Add card when a real product barcode is not yet in catalog
+            // Unified Add/Edit product form when a scanned barcode is not yet in catalog
             if (unmatchedBarcode != null) {
-                var newName by remember(unmatchedBarcode) { mutableStateOf("") }
-                var newRate by remember(unmatchedBarcode) { mutableStateOf("") }
+                var draft by rememberSaveable(unmatchedBarcode, stateSaver = CatalogItemFormDraft.Saver) {
+                    mutableStateOf(CatalogItemFormDraft(barcode = unmatchedBarcode))
+                }
+                LaunchedEffect(suggestedBarcodeProduct, suggestedBarcodeName) {
+                    val p = suggestedBarcodeProduct
+                    if (p != null) {
+                        draft = draft.copy(
+                            name = if (draft.name.isBlank()) p.displayName else draft.name,
+                            brand = if (draft.brand.isBlank()) p.brand.orEmpty() else draft.brand,
+                            variant = if (draft.variant.isBlank()) p.packSize.orEmpty() else draft.variant,
+                            category = if (draft.category.isBlank()) p.category.orEmpty() else draft.category,
+                            imageUrl = if (!draft.hasPhoto && !draft.photoRemovedByUser) p.imageUrl else draft.imageUrl,
+                            imageSource = if (!draft.hasPhoto && !draft.photoRemovedByUser && !p.imageUrl.isNullOrBlank()) p.source else draft.imageSource,
+                        )
+                    } else if (!suggestedBarcodeName.isNullOrBlank() && draft.name.isBlank()) {
+                        draft = draft.copy(name = suggestedBarcodeName)
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(DailyPlazaRadii.xxl),
                     color = ext.warningContainer,
@@ -572,8 +622,8 @@ fun BarcodeScannerSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -592,44 +642,66 @@ fun BarcodeScannerSheet(
                                     scanInFlight.set(false)
                                 },
                                 color = Color.Transparent,
-                                modifier = Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 36.dp),
+                                modifier = Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(Icons.Rounded.Close, contentDescription = null, tint = ext.warningDark, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PosOutlinedTextField(
-                                value = newName,
-                                onValueChange = { newName = it },
-                                label = stringResource(DesignR.string.scanner_item_name_hint),
-                                modifier = Modifier.weight(1.4f),
-                            )
-                            PosOutlinedTextField(
-                                value = newRate,
-                                onValueChange = { newRate = it.filter { c -> c.isDigit() } },
-                                label = stringResource(DesignR.string.scanner_item_price_hint),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(0.8f),
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                val price = newRate.toIntOrNull() ?: 0
-                                if (newName.isNotBlank() && price > 0) {
-                                    onQuickAddBarcodeItem(unmatchedBarcode, newName, price)
-                                }
-                            },
-                            enabled = newName.isNotBlank() && (newRate.toIntOrNull() ?: 0) > 0,
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 44.dp),
-                        ) {
-                            Text(stringResource(DesignR.string.scanner_quick_add_cta), style = MaterialTheme.typography.labelLarge)
-                        }
+                        CatalogItemForm(
+                            draft = draft,
+                            onDraftChange = { draft = it },
+                            onSubmit = { onQuickAddBarcodeItem(draft.copy(barcode = unmatchedBarcode)) },
+                            submitLabel = stringResource(DesignR.string.product_form_save_add),
+                            compactMode = true,
+                            barcodeEditable = false,
+                            showQtyStepper = true,
+                            showLineTotal = true,
+                            showSubmitButton = false,
+                            isSaving = isSavingQuickAdd,
+                            brandOptions = brandOptions,
+                            variantOptions = variantOptions,
+                            categoryOptions = categoryOptions,
+                        )
+                    }
+                }
+                val canSave = draft.name.trim().isNotEmpty() && (MoneyFormat.parseRupees(draft.rate) ?: 0.0) > 0.0
+                Button(
+                    onClick = { onQuickAddBarcodeItem(draft.copy(barcode = unmatchedBarcode)) },
+                    enabled = canSave && !isSavingQuickAdd,
+                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        disabledContainerColor = if (isSavingQuickAdd) MaterialTheme.colorScheme.primary.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                        disabledContentColor = if (isSavingQuickAdd) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    if (isSavingQuickAdd) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Text(
+                            text = stringResource(DesignR.string.product_form_saving),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.AddShoppingCart,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(DesignR.string.product_form_save_add),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
                     }
                 }
             }
