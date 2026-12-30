@@ -32,7 +32,10 @@ object DatabaseModule {
             DailyPlazaPosDatabase::class.java,
             DailyPlazaPosDatabase.DB_NAME,
         )
-            .addMigrations(DailyPlazaPosDatabase.MIGRATION_1_2)
+            .addMigrations(
+                DailyPlazaPosDatabase.MIGRATION_1_2,
+                DailyPlazaPosDatabase.MIGRATION_2_3,
+            )
             .apply {
                 if (BuildConfig.DEBUG) {
                     fallbackToDestructiveMigration(dropAllTables = true)

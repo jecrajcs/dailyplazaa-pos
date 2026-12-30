@@ -34,7 +34,7 @@ import com.dailyplazaa.pos.core.database.entity.ShopEntity
         BillReturnEntity::class,
         AppSettingEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class DailyPlazaPosDatabase : RoomDatabase() {
@@ -49,16 +49,49 @@ abstract class DailyPlazaPosDatabase : RoomDatabase() {
 
     companion object {
         const val DB_NAME = "dailyplazaa_pos.db"
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
+
+        private fun ensureColumn(
+            db: SupportSQLiteDatabase,
+            table: String,
+            column: String,
+            definition: String,
+        ) {
+            val exists = db.query("PRAGMA table_info(`$table`)").use { cursor ->
+                val nameIdx = cursor.getColumnIndex("name")
+                var found = false
+                while (cursor.moveToNext()) {
+                    if (nameIdx >= 0 && cursor.getString(nameIdx) == column) {
+                        found = true
+                        break
+                    }
+                }
+                found
+            }
+            if (!exists) {
+                db.execSQL("ALTER TABLE `$table` ADD COLUMN `$column` $definition")
+            }
+        }
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `catalog_items` ADD COLUMN `image_url` TEXT")
-                db.execSQL("ALTER TABLE `catalog_items` ADD COLUMN `local_image_path` TEXT")
-                db.execSQL("ALTER TABLE `catalog_items` ADD COLUMN `image_source` TEXT")
-                db.execSQL("ALTER TABLE `bill_items` ADD COLUMN `icon_key` TEXT")
-                db.execSQL("ALTER TABLE `bill_items` ADD COLUMN `local_image_path` TEXT")
-                db.execSQL("ALTER TABLE `bill_items` ADD COLUMN `image_url` TEXT")
+                ensureColumn(db, "catalog_items", "image_url", "TEXT")
+                ensureColumn(db, "catalog_items", "local_image_path", "TEXT")
+                ensureColumn(db, "catalog_items", "image_source", "TEXT")
+                ensureColumn(db, "bill_items", "icon_key", "TEXT")
+                ensureColumn(db, "bill_items", "local_image_path", "TEXT")
+                ensureColumn(db, "bill_items", "image_url", "TEXT")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureColumn(db, "catalog_items", "image_url", "TEXT")
+                ensureColumn(db, "catalog_items", "local_image_path", "TEXT")
+                ensureColumn(db, "catalog_items", "image_source", "TEXT")
+                ensureColumn(db, "bill_items", "icon_key", "TEXT")
+                ensureColumn(db, "bill_items", "local_image_path", "TEXT")
+                ensureColumn(db, "bill_items", "image_url", "TEXT")
             }
         }
     }
