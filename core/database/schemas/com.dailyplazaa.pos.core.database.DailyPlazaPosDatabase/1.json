@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "f444aa406f7ac70dfe5ac1e96b005f7f",
+    "identityHash": "6f731ba7e1d769252977d2d794387b2b",
     "entities": [
       {
         "tableName": "shops",
@@ -111,7 +111,7 @@
       },
       {
         "tableName": "catalog_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`item_id` TEXT NOT NULL, `shop_id` TEXT NOT NULL, `name` TEXT NOT NULL, `variant` TEXT, `barcode` TEXT, `mrp` INTEGER, `rate` INTEGER NOT NULL, `buy_rate` INTEGER, `brand` TEXT, `category` TEXT, `icon_key` TEXT NOT NULL, PRIMARY KEY(`item_id`), FOREIGN KEY(`shop_id`) REFERENCES `shops`(`shop_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`item_id` TEXT NOT NULL, `shop_id` TEXT NOT NULL, `name` TEXT NOT NULL, `variant` TEXT, `barcode` TEXT, `mrp` INTEGER, `rate` INTEGER NOT NULL, `buy_rate` INTEGER, `brand` TEXT, `category` TEXT, `icon_key` TEXT NOT NULL, `image_url` TEXT, `local_image_path` TEXT, `image_source` TEXT, PRIMARY KEY(`item_id`), FOREIGN KEY(`shop_id`) REFERENCES `shops`(`shop_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "itemId",
@@ -172,6 +172,21 @@
             "columnName": "icon_key",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "imageUrl",
+            "columnName": "image_url",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "localImagePath",
+            "columnName": "local_image_path",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "imageSource",
+            "columnName": "image_source",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -507,7 +522,7 @@
       },
       {
         "tableName": "bill_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bill_item_id` TEXT NOT NULL, `bill_id` TEXT NOT NULL, `item_id` TEXT, `item_name` TEXT NOT NULL, `mrp` INTEGER, `rate` INTEGER NOT NULL, `qty` INTEGER NOT NULL, `returned_qty` INTEGER NOT NULL, PRIMARY KEY(`bill_item_id`), FOREIGN KEY(`bill_id`) REFERENCES `bills`(`bill_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bill_item_id` TEXT NOT NULL, `bill_id` TEXT NOT NULL, `item_id` TEXT, `item_name` TEXT NOT NULL, `mrp` INTEGER, `rate` INTEGER NOT NULL, `qty` INTEGER NOT NULL, `returned_qty` INTEGER NOT NULL, `icon_key` TEXT, `local_image_path` TEXT, `image_url` TEXT, PRIMARY KEY(`bill_item_id`), FOREIGN KEY(`bill_id`) REFERENCES `bills`(`bill_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "billItemId",
@@ -554,6 +569,21 @@
             "columnName": "returned_qty",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "iconKey",
+            "columnName": "icon_key",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "localImagePath",
+            "columnName": "local_image_path",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "imageUrl",
+            "columnName": "image_url",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -864,7 +894,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f444aa406f7ac70dfe5ac1e96b005f7f')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6f731ba7e1d769252977d2d794387b2b')"
     ]
   }
 }

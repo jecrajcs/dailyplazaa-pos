@@ -32,13 +32,10 @@ object DatabaseModule {
             DailyPlazaPosDatabase::class.java,
             DailyPlazaPosDatabase.DB_NAME,
         )
-            .addMigrations(
-                DailyPlazaPosDatabase.MIGRATION_1_2,
-                DailyPlazaPosDatabase.MIGRATION_2_3,
-            )
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
             .apply {
                 if (BuildConfig.DEBUG) {
-                    fallbackToDestructiveMigration(dropAllTables = true)
                     setQueryCallback(
                         RoomDatabase.QueryCallback { sqlQuery, bindArgs ->
                             if (!sqlQuery.contains(ROOM_INTERNAL_TRACKER_PREFIX, ignoreCase = true)) {
