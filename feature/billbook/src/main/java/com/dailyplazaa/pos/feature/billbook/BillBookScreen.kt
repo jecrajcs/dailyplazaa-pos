@@ -162,19 +162,21 @@ fun BillBookTopFilterHeader(
             }
         }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .spotlightTarget(PosSpotlightIds.BILLBOOK_FILTER_ROW),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
         ) {
+            Row(
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .spotlightTarget(PosSpotlightIds.BILLBOOK_FILTER_ROW),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             PosFilterChip(
                 label = stringResource(DesignR.string.filter_all, 0).substringBefore(" (").trim(),
                 active = state.filter == BillFilter.ALL,
@@ -206,6 +208,7 @@ fun BillBookTopFilterHeader(
                 onClick = { onIntent(BillBookIntent.SetFilter(BillFilter.UPI)) },
                 modifier = Modifier.testTag(PosTestTags.BILLBOOK_FILTER_UPI),
             )
+            }
         }
         if (onOpenReceiptReturnTour != null) {
             PosSheetHelpButton(
@@ -365,7 +368,9 @@ fun BillBookScreen(
                             Button(
                                 onClick = onNewBill,
                                 shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                                modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .spotlightTarget(PosSpotlightIds.BILLBOOK_EMPTY_CTA),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
@@ -422,6 +427,9 @@ fun BillBookScreen(
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val firstUdhaarBillId = state.filteredBills.firstOrNull {
+                    it.udhaarAmt > 0 && it.status != BillStatus.CANCELLED
+                }?.billId
                 itemsIndexed(state.filteredBills, key = { _, it -> it.billId }) { index, bill ->
                     BillCard(
                         bill = bill,
@@ -432,17 +440,16 @@ fun BillBookScreen(
                         returnsEnabled = state.returnsEnabled,
                         catalogById = state.catalogById,
                         isReadOnly = isReadOnly,
+                        isFirstPendingUdhaar = bill.billId == firstUdhaarBillId,
                         onToggleExpand = { onIntent(BillBookIntent.ToggleExpand(bill.billId)) },
                         onMarkPaid = { if (isReadOnly) onReadOnlyBlocked(actionSettleDue) else onIntent(BillBookIntent.OpenSettle(bill)) },
                         onSendReminder = { ch, msg -> onIntent(BillBookIntent.SendReminder(bill, ch, msg)) },
                         onShare = { text -> onIntent(BillBookIntent.ShareBill(bill, text)) },
                         onReturn = { if (isReadOnly) onReadOnlyBlocked(actionRecordReturn) else onIntent(BillBookIntent.OpenReturn(bill)) },
                         onVoid = { if (isReadOnly) onReadOnlyBlocked(actionVoidBill) else onIntent(BillBookIntent.OpenVoid(bill)) },
-                        modifier = if (index == 0) {
-                            Modifier.spotlightTarget(PosSpotlightIds.BILLBOOK_FIRST_CARD)
-                        } else {
-                            Modifier
-                        },
+                        modifier = Modifier
+                            .then(if (index == 0) Modifier.spotlightTarget(PosSpotlightIds.BILLBOOK_FIRST_CARD) else Modifier)
+                            .then(if (bill.billId == firstUdhaarBillId) Modifier.spotlightTarget(PosSpotlightIds.BILLBOOK_UDHAAR_CARD) else Modifier),
                     )
                 }
                 if (state.filteredBills.size >= 50) {
@@ -501,6 +508,7 @@ private fun BillCard(
     returnsEnabled: Boolean,
     catalogById: Map<String, CatalogItem> = emptyMap(),
     isReadOnly: Boolean = false,
+    isFirstPendingUdhaar: Boolean = false,
     onToggleExpand: () -> Unit,
     onMarkPaid: () -> Unit,
     onSendReminder: (ReminderChannel, String) -> Unit,
@@ -533,7 +541,7 @@ private fun BillCard(
 
     val (modeBg, modeBorder, modeFg) = when (bill.mode) {
         PaymentMode.CASH -> Triple(ext.successContainer, ext.successBorder, ext.successDark)
-        PaymentMode.UPI -> Triple(MaterialTheme.colorScheme.primaryContainer, ext.primaryBorder, MaterialTheme.colorScheme.primary)
+        PaymentMode.UPI -> Triple(ext.infoContainer, ext.info.copy(alpha = 0.35f), ext.info)
         PaymentMode.CREDIT -> Triple(MaterialTheme.colorScheme.errorContainer, ext.errorBorder, ext.errorDark)
         PaymentMode.SPLIT -> Triple(ext.warningContainer, ext.warningBorder, ext.warningDark)
     }
@@ -545,12 +553,19 @@ private fun BillCard(
     }
     val totalPieces = bill.items.sumOf { it.qty }
 
+    val hasPendingUdhaarCard = bill.udhaarAmt > 0 && !isCancelled
+    val isWarnReminders = !isOverdue && !bill.isReminderBlocked && hasPendingUdhaarCard && bill.reminderCount >= 7
+
     Surface(
         shape = RoundedCornerShape(DailyPlazaRadii.xxl),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             1.dp,
-            if (isOverdue) ext.errorBorderStrong else MaterialTheme.colorScheme.outlineVariant,
+            when {
+                isOverdue || bill.isReminderBlocked -> ext.errorBorderStrong
+                isWarnReminders -> ext.warningBorder
+                else -> MaterialTheme.colorScheme.outlineVariant
+            },
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -601,11 +616,13 @@ private fun BillCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    val hasPendingUdhaar = bill.udhaarAmt > 0 && !isCancelled
+                    val isPartialUdhaar = hasPendingUdhaar && bill.udhaarAmt < bill.netTotal
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
-                        if (bill.discount > 0) {
+                        if (!hasPendingUdhaar && bill.discount > 0) {
                             Text(
                                 text = "₹${bill.subtotal}",
                                 style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.LineThrough),
@@ -613,14 +630,38 @@ private fun BillCard(
                             )
                         }
                         Text(
-                            text = "₹${bill.netTotal}",
+                            text = "₹${if (hasPendingUdhaar) bill.udhaarAmt else bill.netTotal}",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 textDecoration = if (isCancelled) TextDecoration.LineThrough else TextDecoration.None,
                             ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = if (hasPendingUdhaar) ext.errorDark else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
                         )
+                        if (isPartialUdhaar) {
+                            Text(
+                                text = "/ ₹${bill.netTotal}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
+
+                val hasPendingUdhaar = bill.udhaarAmt > 0 && !isCancelled
+                val daysDiff = if (hasPendingUdhaar) {
+                    bill.dueDateEpoch?.let {
+                        ((it - nowEpoch) / (24L * 60L * 60L * 1000L)).toInt()
+                    }
+                } else null
+                val dueBadgeText = if (hasPendingUdhaar) {
+                    when {
+                        isOverdue && daysDiff != null -> stringResource(DesignR.string.due_overdue_days, kotlin.math.abs(daysDiff).coerceAtLeast(1))
+                        daysDiff == 0 -> stringResource(DesignR.string.due_today)
+                        daysDiff != null -> stringResource(DesignR.string.due_in_days, daysDiff)
+                        else -> stringResource(DesignR.string.due_today)
+                    }
+                } else null
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -643,20 +684,55 @@ private fun BillCard(
                                 color = modeFg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
                         Text(
-                            text = timeLabel,
+                            text = if (dueBadgeText != null) "$timeLabel • $dueBadgeText" else timeLabel,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp,
+                                fontWeight = if (isOverdue) FontWeight.Bold else FontWeight.Medium,
                             ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isOverdue) ext.errorDark else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (bill.discount > 0 && !isCancelled) {
+                    if (hasPendingUdhaar) {
+                        val remBg = when {
+                            bill.reminderCount >= Bill.MAX_REMINDERS -> MaterialTheme.colorScheme.errorContainer
+                            bill.reminderCount >= 7 -> ext.warningContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        val remTint = when {
+                            bill.reminderCount >= Bill.MAX_REMINDERS -> ext.errorDark
+                            bill.reminderCount >= 7 -> ext.warningDark
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = remBg,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = PosIcons.Bell,
+                                    contentDescription = null,
+                                    tint = remTint,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text = "${bill.reminderCount}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = remTint,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    } else if (bill.discount > 0 && !isCancelled) {
                         Text(
                             text = stringResource(DesignR.string.bill_discount_pill, bill.discount),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -666,38 +742,67 @@ private fun BillCard(
                     }
                 }
 
-                if (bill.udhaarAmt > 0 && !isCancelled) {
-                    val daysDiff = bill.dueDateEpoch?.let {
-                        ((it - nowEpoch) / (24L * 60L * 60L * 1000L)).toInt()
-                    }
+                if (hasPendingUdhaar) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val badgeText = when {
-                            isOverdue && daysDiff != null -> stringResource(DesignR.string.due_overdue_days, kotlin.math.abs(daysDiff).coerceAtLeast(1))
-                            daysDiff == 0 -> stringResource(DesignR.string.due_today)
-                            daysDiff != null -> stringResource(DesignR.string.due_in_days, daysDiff)
-                            else -> stringResource(DesignR.string.due_today)
-                        }
                         Surface(
-                            shape = CircleShape,
-                            color = if (isOverdue) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, if (isOverdue) ext.errorBorder else MaterialTheme.colorScheme.outlineVariant),
+                            onClick = onMarkPaid,
+                            shape = RoundedCornerShape(DailyPlazaRadii.lg),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .alpha(if (isReadOnly) 0.45f else 1f)
+                                .testTag(PosTestTags.BILLBOOK_MARK_PAID)
+                                .then(
+                                    if (isFirstPendingUdhaar) Modifier.spotlightTarget(PosSpotlightIds.BILLBOOK_UDHAAR_SETTLE_BTN)
+                                    else Modifier,
+                                ),
                         ) {
-                            Text(
-                                text = badgeText,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (isOverdue) ext.errorDark else ext.onSurfaceStrong,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(DesignR.string.mark_paid),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = if (isFirstPendingUdhaar) {
+                                Modifier.spotlightTarget(PosSpotlightIds.BILLBOOK_UDHAAR_REMIND_ROW)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            CompactReminderIconButton(
+                                icon = WhatsAppVectorIcon,
+                                contentDescription = stringResource(DesignR.string.action_whatsapp),
+                                tint = ext.success,
+                                onClick = { onSendReminder(ReminderChannel.WHATSAPP, reminderMsg) },
+                            )
+                            CompactReminderIconButton(
+                                icon = PosIcons.PhoneCall,
+                                contentDescription = stringResource(DesignR.string.action_call),
+                                tint = MaterialTheme.colorScheme.primary,
+                                onClick = { onSendReminder(ReminderChannel.CALL, reminderMsg) },
+                            )
+                            CompactReminderIconButton(
+                                icon = PosIcons.MessageSquareText,
+                                contentDescription = stringResource(DesignR.string.action_sms),
+                                tint = ext.info,
+                                onClick = { onSendReminder(ReminderChannel.SMS, reminderMsg) },
                             )
                         }
-                        Text(
-                            text = stringResource(DesignR.string.remaining_due, bill.udhaarAmt),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = ext.errorDark,
-                        )
                     }
                 }
             }
@@ -750,98 +855,6 @@ private fun BillCard(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp),
                     )
-                }
-            }
-
-            // 2. Overdue / Due Action Strip
-            if (bill.udhaarAmt > 0 && !isCancelled && (isOverdue || expanded)) {
-                HorizontalDivider(thickness = 1.dp, color = ext.errorBorder)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.errorContainer)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (bill.isReminderBlocked) {
-                                stringResource(DesignR.string.reminders_blocked, bill.reminderCount)
-                            } else {
-                                stringResource(DesignR.string.reminders_sent, bill.reminderCount)
-                            },
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = ext.errorOnContainer,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Surface(
-                            onClick = onMarkPaid,
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 44.dp)
-                                .alpha(if (isReadOnly) 0.45f else 1f)
-                                .testTag(PosTestTags.BILLBOOK_MARK_PAID),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(DesignR.string.mark_paid),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = Color.White,
-                                )
-                            }
-                        }
-                    }
-
-                    if (bill.isReminderBlocked) {
-                        Surface(
-                            shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, ext.errorBorder),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = stringResource(DesignR.string.blocked_banner_desc, minUnblockPct),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ext.errorDark,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ReminderButton(
-                            label = stringResource(DesignR.string.action_call),
-                            icon = PosIcons.PhoneCall,
-                            bg = MaterialTheme.colorScheme.primary,
-                            onClick = { onSendReminder(ReminderChannel.CALL, reminderMsg) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ReminderButton(
-                            label = stringResource(DesignR.string.action_whatsapp),
-                            icon = WhatsAppVectorIcon,
-                            bg = ext.success,
-                            onClick = { onSendReminder(ReminderChannel.WHATSAPP, reminderMsg) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ReminderButton(
-                            label = stringResource(DesignR.string.action_sms),
-                            icon = PosIcons.MessageSquareText,
-                            bg = ext.info,
-                            onClick = { onSendReminder(ReminderChannel.SMS, reminderMsg) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                 }
             }
 
@@ -1016,26 +1029,27 @@ private fun BillCard(
 }
 
 @Composable
-private fun ReminderButton(
-    label: String,
+private fun CompactReminderIconButton(
     icon: ImageVector,
-    bg: Color,
+    contentDescription: String,
+    tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-        color = bg,
-        modifier = modifier.defaultMinSize(minHeight = 44.dp),
+        shape = RoundedCornerShape(DailyPlazaRadii.lg),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.32f)),
+        modifier = modifier.size(42.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), color = Color.White, maxLines = 1)
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

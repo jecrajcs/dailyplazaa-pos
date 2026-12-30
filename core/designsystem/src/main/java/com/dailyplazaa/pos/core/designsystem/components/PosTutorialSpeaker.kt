@@ -676,9 +676,9 @@ fun PosListenPillButton(
     modifier: Modifier = Modifier,
 ) {
     val ext = MaterialTheme.extendedColors
-    val bgColor = if (isVoiceGuideOn) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-    val contentColor = if (isVoiceGuideOn) ext.errorDark else MaterialTheme.colorScheme.primary
-    val borderColor = if (isVoiceGuideOn) ext.errorBorder else ext.primaryBorder
+    val bgColor = if (isVoiceGuideOn) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface
+    val contentColor = if (isVoiceGuideOn) ext.errorDark else MaterialTheme.colorScheme.onSurface
+    val borderColor = if (isVoiceGuideOn) ext.errorBorder else MaterialTheme.colorScheme.outline
     val labelRes = if (isVoiceGuideOn) R.string.tutorial_mute_cta else R.string.tutorial_listen_cta
     Surface(
         onClick = onClick,

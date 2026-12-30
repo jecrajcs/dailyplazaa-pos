@@ -191,7 +191,7 @@ class CustomersViewModel @Inject constructor(
                     val overdue = due.filter { it.isOverdue(now) }
                     val totalUdhaar = due.sumOf { it.udhaarAmt }
                     val totalSpend = active.sumOf { it.netTotal }
-                    val maxReminders = overdue.maxOfOrNull { it.reminderCount } ?: 0
+                    val maxReminders = due.maxOfOrNull { it.reminderCount } ?: 0
                     val primaryDue = due.sortedWith(
                         compareByDescending<Bill> { it.isOverdue(now) }
                             .thenByDescending { it.udhaarAmt },
@@ -205,7 +205,7 @@ class CustomersViewModel @Inject constructor(
                         totalUdhaar = totalUdhaar,
                         totalSpend = totalSpend,
                         maxReminders = maxReminders,
-                        isCreditBlocked = overdue.isNotEmpty() && maxReminders >= Bill.MAX_REMINDERS,
+                        isCreditBlocked = due.isNotEmpty() && maxReminders >= Bill.MAX_REMINDERS,
                         primaryDueBill = primaryDue,
                     )
                 }

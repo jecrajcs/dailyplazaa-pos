@@ -967,7 +967,10 @@ private fun CartItemCard(
             )
 
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(DailyPlazaRadii.md))
+                    .clickable(onClick = onRename),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(

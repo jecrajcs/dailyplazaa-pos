@@ -442,7 +442,7 @@ fun BarcodeScannerSheet(
                                         .build()
                                     analysis.setAnalyzer(analysisExecutor) { imageProxy ->
                                         val mediaImage = imageProxy.image
-                                        if (mediaImage != null && !scanInFlight.get() && unmatchedBarcode == null) {
+                                        if (mediaImage != null && !scanInFlight.get()) {
                                             val image = InputImage.fromMediaImage(
                                                 mediaImage,
                                                 imageProxy.imageInfo.rotationDegrees,

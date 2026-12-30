@@ -305,10 +305,9 @@ fun StartupCheckingLoaderScreen() {
         Text(
             text = stringResource(DesignR.string.app_name),
             style = MaterialTheme.typography.headlineSmall.copy(
-                fontFamily = InterFontFamily,
                 fontWeight = FontWeight.ExtraBold,
             ),
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(6.dp))
@@ -325,7 +324,7 @@ fun StartupCheckingLoaderScreen() {
                 .width(180.dp)
                 .height(5.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Box(
                 modifier = Modifier

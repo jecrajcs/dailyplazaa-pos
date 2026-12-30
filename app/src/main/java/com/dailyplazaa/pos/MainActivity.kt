@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.dailyplazaa.pos.core.domain.model.BillStatus
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosModalBottomSheet
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
@@ -50,6 +51,7 @@ import com.dailyplazaa.pos.core.designsystem.components.PosSpotlightIds
 import com.dailyplazaa.pos.core.designsystem.components.SpotlightStep
 import com.dailyplazaa.pos.core.designsystem.components.spotlightTarget
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
+import com.dailyplazaa.pos.core.designsystem.theme.extendedColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -840,34 +842,79 @@ private fun DailyPlazaPosApp(
         }
     }
 
-    // Auto-launch Billing or Bill Book Spotlight Tour once on first visit to each screen
-    LaunchedEffect(currentRoute, helpGuidesEnabled) {
+    val hasCartItems = billingState.cart.isNotEmpty()
+    val hasBills = billBookState.allBills.isNotEmpty()
+    val hasPendingUdhaarBill = billBookState.allBills.any { it.udhaarAmt > 0 && it.status != BillStatus.CANCELLED }
+    val hasCustomers = customersState.totalCustomers > 0
+    val isShopRegistered = shopState.shop.isRegistered
+
+    // Strictly contextual auto-tutorials: fire ONLY when the relevant UI/data is actually on screen
+    // (e.g., never auto-fire Bill Book or Customers tours on empty screens; fire checkout / Udhaar
+    // steps automatically the first time a cart item or Udhaar bill appears).
+    LaunchedEffect(
+        currentRoute,
+        helpGuidesEnabled,
+        hasCartItems,
+        hasBills,
+        hasPendingUdhaarBill,
+        hasCustomers,
+        isShopRegistered,
+    ) {
         if (!helpGuidesEnabled || activeTutorialTour != null) return@LaunchedEffect
         when (currentRoute) {
-            AppRoute.BILLING -> if (!PosTutorialPrefs.hasSeenAutoTour(context)) {
-                delay(650L)
-                if (currentRoute == AppRoute.BILLING && !PosTutorialPrefs.hasSeenAutoTour(context)) {
-                    activeTutorialAutoMode = true
-                    activeTutorialTour = PosTutorialTourId.FULL_BILLING_JOURNEY
+            AppRoute.BILLING -> {
+                val expectedIds = if (hasCartItems) {
+                    listOf("step_cart_item_edit", "step_customer_discount", "step_pay_udhaar")
+                } else {
+                    listOf("step_search", "step_blank_actions", "step_voice")
+                }
+                if (PosTutorialPrefs.hasUnseenStepIds(context, PosTutorialTourId.FULL_BILLING_JOURNEY, expectedIds)) {
+                    delay(650L)
+                    if (currentRoute == AppRoute.BILLING &&
+                        activeTutorialTour == null &&
+                        PosTutorialPrefs.hasUnseenStepIds(context, PosTutorialTourId.FULL_BILLING_JOURNEY, expectedIds)
+                    ) {
+                        activeTutorialAutoMode = true
+                        activeTutorialTour = PosTutorialTourId.FULL_BILLING_JOURNEY
+                    }
                 }
             }
-            AppRoute.BILL_BOOK -> if (!PosTutorialPrefs.hasSeenBillBookAutoTour(context)) {
-                delay(650L)
-                if (currentRoute == AppRoute.BILL_BOOK && !PosTutorialPrefs.hasSeenBillBookAutoTour(context)) {
-                    activeTutorialAutoMode = true
-                    activeTutorialTour = PosTutorialTourId.BILLBOOK_BASIC_JOURNEY
+            AppRoute.BILL_BOOK -> if (hasBills) {
+                val expectedIds = if (hasPendingUdhaarBill) {
+                    listOf("bb_step_filters", "bb_step_card_details", "bb_step_settle_remind", "bb_step_udhaar_remind")
+                } else {
+                    listOf("bb_step_filters", "bb_step_card_details")
+                }
+                if (PosTutorialPrefs.hasUnseenStepIds(context, PosTutorialTourId.BILLBOOK_BASIC_JOURNEY, expectedIds)) {
+                    delay(650L)
+                    if (currentRoute == AppRoute.BILL_BOOK &&
+                        activeTutorialTour == null &&
+                        billBookState.allBills.isNotEmpty() &&
+                        PosTutorialPrefs.hasUnseenStepIds(context, PosTutorialTourId.BILLBOOK_BASIC_JOURNEY, expectedIds)
+                    ) {
+                        activeTutorialAutoMode = true
+                        activeTutorialTour = PosTutorialTourId.BILLBOOK_BASIC_JOURNEY
+                    }
                 }
             }
-            AppRoute.CUSTOMERS -> if (!PosTutorialPrefs.hasSeenCustomersAutoTour(context)) {
-                delay(650L)
-                if (currentRoute == AppRoute.CUSTOMERS && !PosTutorialPrefs.hasSeenCustomersAutoTour(context)) {
-                    activeTutorialAutoMode = true
-                    activeTutorialTour = PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY
+            AppRoute.CUSTOMERS -> if (hasCustomers) {
+                val expectedIds = listOf("cust_step_kpi", "cust_step_search_add", "cust_step_filters")
+                if (PosTutorialPrefs.hasUnseenStepIds(context, PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY, expectedIds)) {
+                    delay(650L)
+                    if (currentRoute == AppRoute.CUSTOMERS &&
+                        activeTutorialTour == null &&
+                        customersState.totalCustomers > 0 &&
+                        PosTutorialPrefs.hasUnseenStepIds(context, PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY, expectedIds)
+                    ) {
+                        activeTutorialAutoMode = true
+                        activeTutorialTour = PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY
+                    }
                 }
             }
-            AppRoute.SHOP_PROFILE -> if (shopState.shop.isRegistered && !PosTutorialPrefs.hasSeenShopAutoTour(context)) {
+            AppRoute.SHOP_PROFILE -> if (isShopRegistered && !PosTutorialPrefs.hasSeenShopAutoTour(context)) {
                 delay(650L)
                 if (currentRoute == AppRoute.SHOP_PROFILE &&
+                    activeTutorialTour == null &&
                     shopState.shop.isRegistered &&
                     !PosTutorialPrefs.hasSeenShopAutoTour(context)
                 ) {
@@ -880,10 +927,12 @@ private fun DailyPlazaPosApp(
                 PosTutorialPrefs.seenStepVersion(context, "set_step_free_usage", legacyScreenSeen = true) < 1
             ) {
                 delay(650L)
-                if (currentRoute == AppRoute.SETTINGS && (
-                    !PosTutorialPrefs.hasSeenSettingsAutoTour(context) ||
-                    PosTutorialPrefs.seenStepVersion(context, "set_step_free_usage", legacyScreenSeen = true) < 1
-                )) {
+                if (currentRoute == AppRoute.SETTINGS &&
+                    activeTutorialTour == null && (
+                        !PosTutorialPrefs.hasSeenSettingsAutoTour(context) ||
+                        PosTutorialPrefs.seenStepVersion(context, "set_step_free_usage", legacyScreenSeen = true) < 1
+                    )
+                ) {
                     activeTutorialAutoMode = true
                     activeTutorialTour = PosTutorialTourId.SETTINGS_BASIC_JOURNEY
                 }
@@ -995,7 +1044,14 @@ private fun DailyPlazaPosApp(
                                         CustomersTopHeader(
                                             state = customersState,
                                             onIntent = customersVm::onIntent,
-                                            onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY }) else null,
+                                            onOpenTutorials = if (helpGuidesEnabled) ({
+                                activeTutorialAutoMode = false
+                                activeTutorialTour = if (customersState.totalCustomers == 0) {
+                                    PosTutorialTourId.CUSTOMERS_EMPTY_GUIDE
+                                } else {
+                                    PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY
+                                }
+                            }) else null,
                                             isReadOnly = isReadOnly,
                                             onReadOnlyBlocked = notifyReadOnlyBlocked,
                                         )
@@ -1122,7 +1178,14 @@ private fun DailyPlazaPosApp(
                         AppRoute.BILL_BOOK -> BillBookScreen(
                             state = billBookState,
                             onIntent = billBookVm::onIntent,
-                            onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.BILLBOOK_BASIC_JOURNEY }) else null,
+                            onOpenTutorials = if (helpGuidesEnabled) ({
+                                activeTutorialAutoMode = false
+                                activeTutorialTour = if (billBookState.allBills.isEmpty()) {
+                                    PosTutorialTourId.BILLBOOK_EMPTY_GUIDE
+                                } else {
+                                    PosTutorialTourId.BILLBOOK_BASIC_JOURNEY
+                                }
+                            }) else null,
                             onOpenReceiptReturnTour = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.RECEIPT_RETURN_JOURNEY }) else null,
                             onNewBill = {
                                 selectedTab = PosTab.BILL
@@ -1142,7 +1205,14 @@ private fun DailyPlazaPosApp(
                                 currentRoute = AppRoute.BILLING
                                 showPosToast(context, context.getString(DesignR.string.customers_selected_for_bill_toast, cust.name))
                             },
-                            onOpenTutorials = if (helpGuidesEnabled) ({ activeTutorialTour = PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY }) else null,
+                            onOpenTutorials = if (helpGuidesEnabled) ({
+                                activeTutorialAutoMode = false
+                                activeTutorialTour = if (customersState.totalCustomers == 0) {
+                                    PosTutorialTourId.CUSTOMERS_EMPTY_GUIDE
+                                } else {
+                                    PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY
+                                }
+                            }) else null,
                             showTopHeader = false,
                             isReadOnly = isReadOnly,
                             onReadOnlyBlocked = notifyReadOnlyBlocked,
@@ -1364,7 +1434,7 @@ private fun DailyPlazaPosApp(
         activeTutorialTour?.let { tourId ->
             val allTourSteps = buildBillingTutorialSteps(tourId)
             val baseSteps = if (activeTutorialAutoMode) {
-                PosTutorialPrefs.filterAutoSteps(context, tourId, allTourSteps)
+                PosTutorialPrefs.filterAutoSteps(context, tourId, allTourSteps, registry = spotlightRegistry)
             } else {
                 allTourSteps
             }
@@ -1385,6 +1455,7 @@ private fun DailyPlazaPosApp(
                         title = tutorialReadOnlyTitle,
                         description = readOnlyDesc,
                         icon = PosIcons.ShieldCheck,
+                        iconTint = MaterialTheme.extendedColors.warningDark,
                         cornerRadiusDp = 12.dp,
                         paddingDp = 2.dp,
                     ),
@@ -1395,8 +1466,14 @@ private fun DailyPlazaPosApp(
             PosSpotlightOverlay(
                 steps = steps,
                 registry = spotlightRegistry,
+                onActiveStepsShown = { shownSteps ->
+                    PosTutorialPrefs.markStepsSeen(context, shownSteps)
+                },
+                onNoTargets = {
+                    activeTutorialTour = null
+                    activeTutorialAutoMode = false
+                },
                 onComplete = {
-                    PosTutorialPrefs.markStepsSeen(context, baseSteps)
                     PosTutorialPrefs.markTourCompleted(context, tourId)
                     completedTours = completedTours + tourId
                     activeTutorialTour = null
@@ -1404,13 +1481,10 @@ private fun DailyPlazaPosApp(
                     showPosToast(context, context.getString(DesignR.string.tutorial_completed_toast))
                 },
                 onDismiss = {
-                    PosTutorialPrefs.markStepsSeen(context, baseSteps)
                     when (tourId) {
-                        PosTutorialTourId.BILLBOOK_BASIC_JOURNEY -> PosTutorialPrefs.markBillBookAutoTourSeen(context)
-                        PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY -> PosTutorialPrefs.markCustomersAutoTourSeen(context)
                         PosTutorialTourId.SHOP_BASIC_JOURNEY -> PosTutorialPrefs.markShopAutoTourSeen(context)
                         PosTutorialTourId.SETTINGS_BASIC_JOURNEY -> PosTutorialPrefs.markSettingsAutoTourSeen(context)
-                        else -> PosTutorialPrefs.markAutoTourSeen(context)
+                        else -> Unit
                     }
                     activeTutorialTour = null
                     activeTutorialAutoMode = false

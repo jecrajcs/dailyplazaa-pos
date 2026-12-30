@@ -149,8 +149,8 @@
     <string name="remaining_due">Due Udhaar: ₹%1$d</string>
     <string name="reminders_sent">🔔 Reminders sent: %1$d/10</string>
     <string name="reminders_blocked">🚫 %1$d reminders • Temp. blocked</string>
-    <string name="blocked_banner_desc">Customer reached 10 reminders. Settle at least %1$d%% of due amount to unblock new Credit bills.</string>
-    <string name="mark_paid">✓ ₹ Mark Paid</string>
+    <string name="blocked_banner_desc">New credit blocked • Collect at least %1$d%% to unlock</string>
+    <string name="mark_paid">✓ Mark Paid</string>
     <string name="action_call">Call</string>
     <string name="action_whatsapp">WhatsApp</string>
     <string name="action_sms">SMS</string>
@@ -579,8 +579,8 @@
     <string name="customer_overdue_tag">Overdue</string>
     <string name="customer_pick_arrow">Pick →</string>
     <string name="customer_blocked_short">Blocked</string>
-    <string name="customer_reminders_sent">Reminders sent: %1$d/%2$d</string>
-    <string name="customer_temporarily_blocked_msg">🚫 Temporarily blocked due to unpaid overdue bills — will be automatically unblocked when paid.</string>
+    <string name="customer_reminders_sent">Reminders sent: %1$d</string>
+    <string name="customer_temporarily_blocked_msg">New credit blocked due to unpaid due bill</string>
     <string name="voice_mode_ai_downloadable_msg">Your phone supports Smart AI Voice Billing! Download the free offline Smart Voice pack (Wi-Fi recommended) for even smoother multi-item billing — works offline after setup.</string>
     <string name="voice_mode_enable_ai_cta">Enable Smart AI</string>
     <string name="total_label">Total</string>
@@ -605,7 +605,7 @@
     <string name="customers_filter_all">All (%1$d)</string>
     <string name="customers_filter_due">Udhaar (%1$d)</string>
     <string name="customers_filter_overdue">Overdue (%1$d)</string>
-    <string name="customers_filter_clear">Clear (%1$d)</string>
+    <string name="customers_filter_clear">No Dues (%1$d)</string>
     <string name="customers_empty_title">No customers saved yet</string>
     <string name="customers_empty_subtitle">Add your first customer to track dues, send reminders, and bill faster.</string>
     <string name="customers_no_match_title">No matching customers</string>
@@ -625,8 +625,8 @@
     <string name="customers_bill_singular">1 bill</string>
     <string name="customers_pending_due_label">Pending Due</string>
     <string name="customers_overdue_rem_label">Overdue • %1$d/10</string>
-    <string name="customers_no_due_badge">No Due</string>
-    <string name="customers_blocked_badge">BLOCKED</string>
+    <string name="customers_no_due_badge">No Dues</string>
+    <string name="customers_blocked_badge">Blocked</string>
     <string name="customers_action_remind">Remind</string>
     <string name="customers_action_offer">Offer</string>
     <string name="customers_offer_message_wa">Hello %1$s! Special offers are waiting for you at %2$s. Visit us soon!</string>
@@ -720,7 +720,7 @@ Please settle at your earliest convenience. Thank you!</string>
     <string name="tutorial_step_search_title">Add Your First Item Here</string>
     <string name="tutorial_step_search_desc">Type an item name, quantity + price, or direct amount here — or tap the barcode icon to scan.</string>
     <string name="tutorial_step_search_tip">Try typing "50" for a quick ₹50 item, or "2 LED Bulb 120".</string>
-    <string name="tutorial_step_blank_badge">SCAN &amp; SPEAK</string>
+    <string name="tutorial_step_blank_badge">SCAN OR SPEAK</string>
     <string name="tutorial_step_blank_title">Scan Barcode or Speak to Add Items</string>
     <string name="tutorial_step_blank_desc">Tap Scan to read a product barcode, or tap Speak to add items by voice.</string>
     <string name="tutorial_step_blank_tip">Your cart builds from the newest item on top so you can verify fast.</string>
@@ -757,10 +757,12 @@ Please settle at your earliest convenience. Thank you!</string>
     <string name="tutorial_bb_step2_title">Tap Any Bill to View Items, Share or Return</string>
     <string name="tutorial_bb_step2_desc">See each bill\'s total, payment mode, and status. Tap to share receipt, return, or void.</string>
     <string name="tutorial_bb_step2_tip">Overdue Udhaar bills automatically highlight with a red border so you never miss them.</string>
-    <string name="tutorial_bb_step3_badge">SETTLE UDHAAR &amp; REMIND</string>
-    <string name="tutorial_bb_step3_title">Mark Paid or Send WhatsApp / SMS Reminders</string>
-    <string name="tutorial_bb_step3_desc">Tap Mark Paid to record Cash/UPI payment or send a 1-tap reminder.</string>
+    <string name="tutorial_bb_step3_badge">SETTLE UDHAAR</string>
+    <string name="tutorial_bb_step3_title">Record Cash or UPI Payment in 1 Tap</string>
+    <string name="tutorial_bb_step3_desc">Tap ✓ Mark Paid on any Udhaar bill to record a full or partial Cash/UPI payment.</string>
     <string name="tutorial_bb_step3_tip">Partial payments automatically update the remaining due and unblock overdue customers.</string>
+    <string name="tutorial_bb_remind_title">Send 1-Tap WhatsApp, Call or SMS Reminder</string>
+    <string name="tutorial_bb_remind_desc">Tap WhatsApp, Call, or SMS directly on any Udhaar bill to send a ready-made payment reminder.</string>
     <string name="tutorial_bb_step4_badge">VOICE FILTER</string>
     <string name="tutorial_bb_step4_title">Filter Bill Book Hands-Free by Voice</string>
     <string name="tutorial_bb_step4_desc">Tap the floating Speak button on Bill Book and say \"Credit\", \"Cash\", or \"UPI\" in English or Hindi to filter your bills without typing.</string>
@@ -960,9 +962,9 @@ Please settle at your earliest convenience. Thank you!</string>
     <string name="tutorial_cart_step2_desc">Every newly added, spoken, or scanned item lands at the very top of your bill with a highlight badge so you can verify it immediately without scrolling.</string>
     <string name="tutorial_cart_step2_tip">Tip: Adding the same item again automatically increases its quantity and brings it to the top.</string>
     <string name="tutorial_cart_step3_badge">EDIT &amp; QTY</string>
-    <string name="tutorial_cart_step3_title">Change Quantity, Edit &amp; Remove</string>
-    <string name="tutorial_cart_step3_desc">Tap + or − to adjust quantity fast, tap the item name or pencil icon to edit rate, MRP, or variant, or tap the delete icon to remove the line.</string>
-    <string name="tutorial_cart_step3_tip">Tip: When MRP is higher than your selling rate, the customer\'s savings badge shows automatically on the bill.</string>
+    <string name="tutorial_cart_step3_title">Edit Item, Adjust Qty or Remove</string>
+    <string name="tutorial_cart_step3_desc">Tap the item name or pencil to edit name, rate, MRP, or variant. Use + / − for qty or delete to remove.</string>
+    <string name="tutorial_cart_step3_tip">When MRP is higher than your selling rate, the customer\'s savings badge shows automatically on the bill.</string>
     <string name="tutorial_cart_step4_badge">CHECKOUT</string>
     <string name="tutorial_cart_step4_title">Live Subtotal, Savings &amp; Discount</string>
     <string name="tutorial_cart_step4_desc" formatted="false">Check your total and savings at the bottom, pick a customer or apply a discount, and save in 1 tap.</string>

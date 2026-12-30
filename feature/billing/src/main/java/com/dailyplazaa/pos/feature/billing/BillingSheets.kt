@@ -848,6 +848,7 @@ fun CustomerPickerSheet(
                     val badgeText = listOf(customer.role, customer.ageGroup).filter { it.isNotBlank() }.joinToString(" • ")
 
                     val hasRoseTint = isDisabledBlocked || isCreditBlocked || stats.isOverdue
+                    val isWarnReminders = !hasRoseTint && stats.totalUdhaar > 0 && stats.maxReminders >= 7
                     Surface(
                         onClick = {
                             if (missingCreditMobile) {
@@ -869,14 +870,14 @@ fun CustomerPickerSheet(
                         color = when {
                             isDisabledBlocked -> Color(0xFFF1F5F9)
                             isSelected -> Color(0xFFEEF2FF)
-                            isCreditBlocked || stats.isOverdue -> Color(0xFFFFF1F2)
                             else -> Color.White
                         },
                         border = BorderStroke(
-                            if (hasRoseTint || isSelected) 1.5.dp else 1.dp,
+                            1.dp,
                             when {
-                                hasRoseTint -> Color(0xFFFDA4AF)
+                                hasRoseTint -> ext.errorBorderStrong
                                 isSelected -> Color(0xFF818CF8)
+                                isWarnReminders -> ext.warningBorder
                                 else -> Color(0xFFE2E8F0)
                             },
                         ),
@@ -884,28 +885,26 @@ fun CustomerPickerSheet(
                             .fillMaxWidth()
                             .alpha(if (isDisabledBlocked) 0.75f else 1f),
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(IntrinsicSize.Min)
-                                .defaultMinSize(minHeight = 60.dp)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .align(Alignment.CenterVertically),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(
+                                    modifier = Modifier.weight(1f),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
                                         text = customer.name,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
                                             textDecoration = if (isDisabledBlocked) TextDecoration.LineThrough else TextDecoration.None,
                                         ),
                                         color = if (isDisabledBlocked) Color(0xFF64748B) else Color(0xFF0F172A),
@@ -917,12 +916,10 @@ fun CustomerPickerSheet(
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
                                             color = Color(0xFFF1F5F9),
-                                            border = BorderStroke(0.5.dp, Color(0xFFE2E8F0)),
                                         ) {
                                             Text(
                                                 text = badgeText,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold,
-                                                ),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                                 color = Color(0xFF475569),
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                 maxLines = 1,
@@ -930,123 +927,93 @@ fun CustomerPickerSheet(
                                             )
                                         }
                                     }
-                                }
-                                Text(
-                                    text = customer.phone.ifBlank { "—" },
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium,
-                                    ),
-                                    color = Color(0xFF64748B),
-                                )
-                                if (missingCreditMobile) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = ext.warningContainer,
-                                        border = BorderStroke(1.dp, ext.warningBorder),
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    ) {
-                                        Text(
-                                            text = stringResource(DesignR.string.customer_mobile_missing_badge),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold,
-                                            ),
-                                            color = ext.warningDark,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        )
+                                    when {
+                                        isDisabledBlocked || isCreditBlocked -> {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.errorContainer,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(DesignR.string.customer_blocked_short),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = ext.errorDark,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
+                                        }
+                                        stats.isOverdue -> {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = ext.warningContainer,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(DesignR.string.customer_overdue_tag),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = ext.warningDark,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
+                                        }
+                                        isSelected -> {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(DesignR.string.customer_picked_label),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
-                                if (isCreditBlocked) {
-                                    if (stats.maxReminders > 0) {
-                                        Text(
-                                            text = stringResource(
-                                                DesignR.string.customer_reminders_sent,
-                                                stats.maxReminders,
-                                                Bill.MAX_REMINDERS,
-                                            ),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold,
-                                            ),
-                                            color = Color(0xFFBE123C),
-                                            modifier = Modifier.padding(top = 2.dp),
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = Color(0xFFFFE4E6),
-                                        border = BorderStroke(1.dp, Color(0xFFFDA4AF)),
-                                        modifier = Modifier.padding(top = 3.dp),
-                                    ) {
-                                        Text(
-                                            text = stringResource(DesignR.string.customer_temporarily_blocked_msg),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold,
-                                                lineHeight = 16.sp,
-                                            ),
-                                            color = Color(0xFFBE123C),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                        )
-                                    }
-                                } else if (stats.isOverdue || stats.maxReminders > 0) {
-                                    Text(
-                                        text = stringResource(
-                                            DesignR.string.customer_reminders_sent,
-                                            stats.maxReminders,
-                                            Bill.MAX_REMINDERS,
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = Color(0xFF92400E),
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    )
-                                }
-                            }
-                            Column(
-                                modifier = Modifier.fillMaxHeight(),
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.SpaceBetween,
-                            ) {
+                                Spacer(Modifier.width(8.dp))
                                 if (stats.totalUdhaar > 0) {
                                     val showAlertStyle = stats.isOverdue || isCreditBlocked
-                                    val duePrefix = if (showAlertStyle) "🔔 " else ""
                                     Text(
-                                        text = duePrefix + stringResource(DesignR.string.customer_due_amt, stats.totalUdhaar),
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold,
-                                        ),
-                                        color = if (showAlertStyle) Color(0xFFBE123C) else Color(0xFFB45309),
+                                        text = "₹${stats.totalUdhaar}",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = if (showAlertStyle) ext.errorDark else ext.warningDark,
                                         maxLines = 1,
                                         softWrap = false,
                                     )
                                 } else {
                                     Text(
                                         text = stringResource(DesignR.string.customer_no_dues),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = Color(0xFF047857),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = ext.successDark,
                                         maxLines = 1,
                                         softWrap = false,
                                     )
                                 }
-                                Row(
-                                    modifier = Modifier.padding(top = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    val statusText = when {
-                                        isDisabledBlocked || isCreditBlocked -> stringResource(DesignR.string.customer_blocked_short)
-                                        isSelected -> stringResource(DesignR.string.customer_picked_label)
-                                        stats.isOverdue -> stringResource(DesignR.string.customer_overdue_tag)
-                                        else -> stringResource(DesignR.string.customer_pick_arrow)
-                                    }
-                                    val statusColor = when {
-                                        isDisabledBlocked || isCreditBlocked -> Color(0xFFBE123C)
-                                        isSelected -> Color(0xFF4338CA)
-                                        stats.isOverdue -> Color(0xFFE11D48)
-                                        else -> Color(0xFF64748B)
-                                    }
-                                    Text(
-                                        text = statusText,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = statusColor,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (missingCreditMobile) {
+                                        stringResource(DesignR.string.customer_mobile_missing_badge)
+                                    } else {
+                                        customer.phone.ifBlank { "—" }
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = if (missingCreditMobile) ext.warningDark else Color(0xFF64748B),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (missingCreditMobile) {
                                     Surface(
                                         onClick = {
                                             editingCustomer = customer
@@ -1054,20 +1021,86 @@ fun CustomerPickerSheet(
                                             prefillPhone = customer.phone
                                             showEditorSheet = true
                                         },
-                                        shape = RoundedCornerShape(DailyPlazaRadii.lg),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        border = BorderStroke(1.dp, ext.primaryBorder),
-                                        modifier = Modifier.size(36.dp),
+                                        shape = RoundedCornerShape(DailyPlazaRadii.md),
+                                        color = ext.warningContainer,
+                                        border = BorderStroke(1.dp, ext.warningBorder),
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
                                             Icon(
                                                 imageVector = PosIcons.Pencil,
                                                 contentDescription = stringResource(DesignR.string.customer_edit_desc),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp),
+                                                tint = ext.warningDark,
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(DesignR.string.customer_edit_desc),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = ext.warningDark,
+                                                maxLines = 1,
+                                                softWrap = false,
                                             )
                                         }
                                     }
+                                } else if (stats.totalUdhaar > 0 && (stats.maxReminders > 0 || stats.isOverdue)) {
+                                    val remBg = when {
+                                        stats.maxReminders >= Bill.MAX_REMINDERS -> MaterialTheme.colorScheme.errorContainer
+                                        stats.maxReminders >= 7 -> ext.warningContainer
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                    val remTint = when {
+                                        stats.maxReminders >= Bill.MAX_REMINDERS -> ext.errorDark
+                                        stats.maxReminders >= 7 -> ext.warningDark
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = remBg,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = PosIcons.Bell,
+                                                contentDescription = null,
+                                                tint = remTint,
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                            Text(
+                                                text = "${stats.maxReminders}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = remTint,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (isDisabledBlocked || isCreditBlocked) {
+                                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Info,
+                                        contentDescription = null,
+                                        tint = ext.warningDark,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(DesignR.string.customer_temporarily_blocked_msg),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                        color = ext.warningDark,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }

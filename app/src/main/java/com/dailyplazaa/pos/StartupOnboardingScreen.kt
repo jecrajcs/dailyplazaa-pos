@@ -99,7 +99,7 @@ fun StartupSplashScreen(onFinished: () -> Unit) {
                 Text(
                     text = stringResource(DesignR.string.app_name),
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
                 Text(
@@ -113,11 +113,13 @@ fun StartupSplashScreen(onFinished: () -> Unit) {
     }
 }
 
+private enum class OnboardingIconTone { NEUTRAL, INFO, SUCCESS }
+
 private data class FlashIntroSlide(
     val icon: ImageVector,
     val titleRes: Int,
     val subtitleRes: Int,
-    val isInfoTone: Boolean,
+    val tone: OnboardingIconTone,
 )
 
 /**
@@ -135,22 +137,22 @@ fun StartupOnboardingScreen(
     val slides = remember {
         listOf(
             FlashIntroSlide(
-                icon = PosIcons.Receipt,
+                icon = PosIcons.ReceiptIndianRupee,
                 titleRes = DesignR.string.startup_slide1_title,
                 subtitleRes = DesignR.string.startup_slide1_desc,
-                isInfoTone = false,
+                tone = OnboardingIconTone.NEUTRAL,
             ),
             FlashIntroSlide(
                 icon = PosIcons.BookOpen,
                 titleRes = DesignR.string.startup_slide2_title,
                 subtitleRes = DesignR.string.startup_slide2_desc,
-                isInfoTone = true,
+                tone = OnboardingIconTone.INFO,
             ),
             FlashIntroSlide(
                 icon = PosIcons.PieChart,
                 titleRes = DesignR.string.startup_slide3_title,
                 subtitleRes = DesignR.string.startup_slide3_desc,
-                isInfoTone = false,
+                tone = OnboardingIconTone.SUCCESS,
             ),
         )
     }
@@ -167,20 +169,14 @@ fun StartupOnboardingScreen(
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Top Skip row (jumps straight to Language Picker)
+        // Top Skip row (fixed 48dp height, right-aligned Skip only)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(DesignR.string.app_name),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.ExtraBold,
-                ),
-                color = MaterialTheme.colorScheme.primary,
-            )
             if (!isLastPage && pagerState.currentPage > 0) {
                 TextButton(
                     onClick = onComplete,
@@ -202,8 +198,6 @@ fun StartupOnboardingScreen(
                         )
                     }
                 }
-            } else {
-                Spacer(modifier = Modifier.height(40.dp))
             }
         }
 
@@ -216,8 +210,11 @@ fun StartupOnboardingScreen(
         ) { page ->
             if (page > 0) {
                 val slide = slides[page - 1]
-                val iconBg = if (slide.isInfoTone) ext.infoContainer else MaterialTheme.colorScheme.primaryContainer
-                val iconTint = if (slide.isInfoTone) ext.info else MaterialTheme.colorScheme.primary
+                val iconTint = when (slide.tone) {
+                    OnboardingIconTone.NEUTRAL -> MaterialTheme.colorScheme.primary
+                    OnboardingIconTone.INFO -> ext.info
+                    OnboardingIconTone.SUCCESS -> ext.success
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -226,16 +223,16 @@ fun StartupOnboardingScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(32.dp),
-                        color = iconBg,
-                        modifier = Modifier.size(116.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(104.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = slide.icon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(54.dp),
+                                modifier = Modifier.size(48.dp),
                             )
                         }
                     }
@@ -265,7 +262,7 @@ fun StartupOnboardingScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.size(84.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -279,7 +276,7 @@ fun StartupOnboardingScreen(
                                     }
                                 },
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

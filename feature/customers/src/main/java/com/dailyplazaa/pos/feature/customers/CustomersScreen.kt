@@ -193,40 +193,41 @@ fun CustomersTopHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .spotlightTarget(PosSpotlightIds.CUSTOMERS_FILTER_ROW)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PosFilterChip(
-                    label = stringResource(DesignR.string.customers_filter_all, 0).substringBefore(" (").trim(),
-                    active = state.filter == CustomerFilter.ALL,
-                    tone = PosFilterChipTone.NEUTRAL,
-                    onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.ALL)) },
-                )
-                PosFilterChip(
-                    label = stringResource(DesignR.string.customers_filter_due, 0).substringBefore(" (").trim(),
-                    count = state.dueCount,
-                    active = state.filter == CustomerFilter.DUE,
-                    tone = PosFilterChipTone.WARNING,
-                    onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.DUE)) },
-                )
-                PosFilterChip(
-                    label = stringResource(DesignR.string.customers_filter_overdue, 0).substringBefore(" (").trim(),
-                    count = state.overdueCount,
-                    active = state.filter == CustomerFilter.OVERDUE,
-                    tone = PosFilterChipTone.ERROR,
-                    onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.OVERDUE)) },
-                )
-                PosFilterChip(
-                    label = stringResource(DesignR.string.customers_filter_clear, 0).substringBefore(" (").trim(),
-                    count = state.clearCount,
-                    active = state.filter == CustomerFilter.CLEAR,
-                    tone = PosFilterChipTone.SUCCESS,
-                    onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.CLEAR)) },
-                )
+            Box(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .spotlightTarget(PosSpotlightIds.CUSTOMERS_FILTER_ROW),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PosFilterChip(
+                        label = stringResource(DesignR.string.customers_filter_all, 0).substringBefore(" (").trim(),
+                        active = state.filter == CustomerFilter.ALL,
+                        tone = PosFilterChipTone.NEUTRAL,
+                        onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.ALL)) },
+                    )
+                    PosFilterChip(
+                        label = stringResource(DesignR.string.customers_filter_due, 0).substringBefore(" (").trim(),
+                        count = state.dueCount,
+                        active = state.filter == CustomerFilter.DUE,
+                        tone = PosFilterChipTone.WARNING,
+                        onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.DUE)) },
+                    )
+                    PosFilterChip(
+                        label = stringResource(DesignR.string.customers_filter_overdue, 0).substringBefore(" (").trim(),
+                        count = state.overdueCount,
+                        active = state.filter == CustomerFilter.OVERDUE,
+                        tone = PosFilterChipTone.ERROR,
+                        onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.OVERDUE)) },
+                    )
+                    PosFilterChip(
+                        label = stringResource(DesignR.string.customers_filter_clear, 0).substringBefore(" (").trim(),
+                        count = state.clearCount,
+                        active = state.filter == CustomerFilter.CLEAR,
+                        tone = PosFilterChipTone.SUCCESS,
+                        onClick = { onIntent(CustomersIntent.SetFilter(CustomerFilter.CLEAR)) },
+                    )
+                }
             }
             if (onOpenTutorials != null) {
                 Surface(
@@ -500,9 +501,11 @@ private fun CustomerListCard(
     val initials = remember(cust.name) {
         cust.name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("").ifBlank { "?" }
     }
+    val isAlertCard = entry.isCreditBlocked || entry.overdueBills.isNotEmpty()
+    val isWarnCard = !isAlertCard && entry.totalUdhaar > 0 && entry.maxReminders >= 7
     val cardBorder = when {
-        entry.isCreditBlocked -> ext.errorBorderStrong
-        entry.overdueBills.isNotEmpty() -> ext.warningBorder
+        isAlertCard -> ext.errorBorderStrong
+        isWarnCard -> ext.warningBorder
         else -> MaterialTheme.colorScheme.outlineVariant
     }
 
@@ -571,14 +574,16 @@ private fun CustomerListCard(
                             }
                             if (entry.isCreditBlocked) {
                                 Surface(
-                                    shape = RoundedCornerShape(DailyPlazaRadii.sm),
-                                    color = MaterialTheme.colorScheme.error,
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.errorContainer,
                                 ) {
                                     Text(
                                         text = stringResource(DesignR.string.customers_blocked_badge),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.ExtraBold),
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = ext.errorDark,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }
@@ -643,22 +648,49 @@ private fun CustomerListCard(
                     }
                 }
 
-                Column(horizontalAlignment = Alignment.End) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     if (entry.totalUdhaar > 0) {
                         Text(
                             text = "₹${entry.totalUdhaar}",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = if (entry.overdueBills.isNotEmpty()) ext.errorDark else ext.warningDark,
+                            color = ext.errorDark,
                         )
-                        Text(
-                            text = if (entry.overdueBills.isNotEmpty()) {
-                                stringResource(DesignR.string.customers_overdue_rem_label, entry.maxReminders)
-                            } else {
-                                stringResource(DesignR.string.customers_pending_due_label)
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                            color = if (entry.overdueBills.isNotEmpty()) ext.errorDark else ext.warningDark,
-                        )
+                        val remBg = when {
+                            entry.maxReminders >= Bill.MAX_REMINDERS -> MaterialTheme.colorScheme.errorContainer
+                            entry.maxReminders >= 7 -> ext.warningContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        val remTint = when {
+                            entry.maxReminders >= Bill.MAX_REMINDERS -> ext.errorDark
+                            entry.maxReminders >= 7 -> ext.warningDark
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = remBg,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = PosIcons.Bell,
+                                    contentDescription = null,
+                                    tint = remTint,
+                                    modifier = Modifier.size(11.dp),
+                                )
+                                Text(
+                                    text = "${entry.maxReminders}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = remTint,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     } else {
                         Surface(
                             shape = RoundedCornerShape(DailyPlazaRadii.md),
@@ -683,12 +715,71 @@ private fun CustomerListCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val writeAlpha = if (isReadOnly) 0.45f else 1f
+                if (entry.totalUdhaar > 0 && entry.primaryDueBill != null) {
+                    Surface(
+                        onClick = onSettle,
+                        shape = RoundedCornerShape(DailyPlazaRadii.lg),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .alpha(writeAlpha),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = PosIcons.CircleCheck,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.customers_action_settle),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        onClick = onNewBill,
+                        shape = RoundedCornerShape(DailyPlazaRadii.lg),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .alpha(writeAlpha),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = PosIcons.ReceiptIndianRupee,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.customers_action_new_bill),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
                 if (entry.totalUdhaar > 0) {
                     Surface(
                         onClick = onRemind,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        color = ext.successContainer,
-                        border = BorderStroke(1.dp, ext.successBorder),
+                        shape = RoundedCornerShape(DailyPlazaRadii.lg),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, ext.warningDark.copy(alpha = 0.32f)),
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp),
@@ -700,13 +791,13 @@ private fun CustomerListCard(
                             Icon(
                                 imageVector = PosIcons.Bell,
                                 contentDescription = null,
-                                tint = ext.successDark,
+                                tint = ext.warningDark,
                                 modifier = Modifier.size(15.dp),
                             )
                             Text(
                                 text = stringResource(DesignR.string.customers_action_remind),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = ext.successDark,
+                                color = ext.warningDark,
                                 maxLines = 1,
                             )
                         }
@@ -734,9 +825,9 @@ private fun CustomerListCard(
                             runCatching { context.startActivity(waIntent) }
                                 .onFailure { runCatching { context.startActivity(fallbackIntent) } }
                         },
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        color = ext.infoContainer,
-                        border = BorderStroke(1.dp, ext.info.copy(alpha = 0.35f)),
+                        shape = RoundedCornerShape(DailyPlazaRadii.lg),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, ext.success.copy(alpha = 0.32f)),
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp),
@@ -746,76 +837,15 @@ private fun CustomerListCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = PosIcons.MessageSquareText,
+                                imageVector = WhatsAppVectorIcon,
                                 contentDescription = null,
-                                tint = ext.info,
-                                modifier = Modifier.size(15.dp),
+                                tint = ext.success,
+                                modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = stringResource(DesignR.string.customers_action_offer),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = ext.info,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-
-                val writeAlpha = if (isReadOnly) 0.45f else 1f
-                if (entry.totalUdhaar > 0 && entry.primaryDueBill != null) {
-                    Surface(
-                        onClick = onSettle,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        color = ext.warningContainer,
-                        border = BorderStroke(1.dp, ext.warningBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .alpha(writeAlpha),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = PosIcons.Banknote,
-                                contentDescription = null,
-                                tint = ext.warningDark,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = stringResource(DesignR.string.customers_action_settle),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = ext.warningDark,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                } else {
-                    Surface(
-                        onClick = onNewBill,
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, ext.primaryBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .alpha(writeAlpha),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = PosIcons.ReceiptIndianRupee,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = stringResource(DesignR.string.customers_action_new_bill),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.primary,
+                                color = ext.successDark,
                                 maxLines = 1,
                             )
                         }
@@ -824,8 +854,8 @@ private fun CustomerListCard(
 
                 Surface(
                     onClick = onEdit,
-                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(DailyPlazaRadii.lg),
+                    color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .size(40.dp)

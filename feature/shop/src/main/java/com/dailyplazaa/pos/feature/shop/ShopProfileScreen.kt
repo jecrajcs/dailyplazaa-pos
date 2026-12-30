@@ -1609,7 +1609,7 @@ private fun ShopRegistrationFlashIntro(
             highlights = listOf(
                 PosHighlightChip(stringResource(DesignR.string.shop_intro_slide4_chip1), PosIcons.BadgeCheck),
                 PosHighlightChip(stringResource(DesignR.string.shop_intro_slide4_chip2), PosIcons.Store),
-                PosHighlightChip(stringResource(DesignR.string.shop_intro_slide4_chip3), PosIcons.Receipt),
+                PosHighlightChip(stringResource(DesignR.string.shop_intro_slide4_chip3), PosIcons.ReceiptIndianRupee),
             ),
             visual = {
                 VerifiedReceiptShowcaseVisual(

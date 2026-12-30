@@ -67,15 +67,15 @@
 
     <!-- Payment Modes -->
     <string name="pay_cash">नकद</string>
-    <string name="pay_upi">यूपीआई</string>
+    <string name="pay_upi">UPI</string>
     <string name="pay_credit">उधार</string>
     <string name="pay_split">बाँटकर</string>
     <string name="bill_saved_toast">बिल #%1$d सेव हुआ (₹%2$d)</string>
     <string name="bill_undone_to_draft_toast">बिल वापस ड्राफ्ट में आ गया</string>
     <string name="confirm_pay_cash_title">नगद पेमेंट कन्फर्म करें</string>
-    <string name="confirm_pay_upi_title">यूपीआई पेमेंट कन्फर्म करें</string>
+    <string name="confirm_pay_upi_title">UPI पेमेंट कन्फर्म करें</string>
     <string name="confirm_pay_cash_cta">नगद मिला (₹%1$d)</string>
-    <string name="confirm_pay_upi_cta">यूपीआई मिला (₹%1$d)</string>
+    <string name="confirm_pay_upi_cta">UPI मिला (₹%1$d)</string>
     <string name="confirm_pay_items_subtitle">%1$d आइटम • बिल सेव करने के लिए टैप करें</string>
     <string name="item_scanned_toast">✓ स्कैन: %1$s (₹%2$d)</string>
     <string name="barcode_not_found_toast">बारकोड %1$s कैटलॉग में नहीं मिला</string>
@@ -138,7 +138,7 @@
     <string name="filter_all">सभी (%1$d)</string>
     <string name="filter_credit">उधार (%1$d)</string>
     <string name="filter_cash">नकद (%1$d)</string>
-    <string name="filter_upi">यूपीआई (%1$d)</string>
+    <string name="filter_upi">UPI (%1$d)</string>
     <string name="empty_bills_title">कोई बिल नहीं मिला</string>
     <string name="empty_bills_subtitle">बनाए गए बिल यहाँ दिखाई देंगे</string>
     <string name="walk_in_customer">सामान्य ग्राहक</string>
@@ -149,8 +149,8 @@
     <string name="remaining_due">बाकी उधार: ₹%1$d</string>
     <string name="reminders_sent">🔔 रिमाइंडर भेजे: %1$d/10</string>
     <string name="reminders_blocked">🚫 %1$d रिमाइंडर • अस्थायी ब्लॉक</string>
-    <string name="blocked_banner_desc">10 रिमाइंडर पूरे हुए। नया उधार खोलने के लिए कम से कम %1$d%% भुगतान दर्ज करें।</string>
-    <string name="mark_paid">✓ ₹ भुगतान मिला</string>
+    <string name="blocked_banner_desc">नया उधार बंद • खोलने के लिए कम से कम %1$d%% जमा करें</string>
+    <string name="mark_paid">✓ भुगतान मिला</string>
     <string name="action_call">कॉल</string>
     <string name="action_whatsapp">WhatsApp</string>
     <string name="action_sms">SMS</string>
@@ -409,7 +409,7 @@
     <string name="hide_details">विवरण बंद करें</string>
     <string name="items_pieces_summary">%1$d आइटम • %2$d पीस</string>
     <string name="bill_discount_pill">छूट -₹%1$d</string>
-    <string name="hisaab_subtitle">नकद, यूपीआई और उधार बकाया</string>
+    <string name="hisaab_subtitle">नकद, UPI और उधार बकाया</string>
     <string name="hisaab_pending_udhaar_count">कुल बाकी उधार (%1$d बिल)</string>
     <string name="hisaab_who_owes">किसको कितना उधार दिया है:</string>
     <string name="hisaab_remind_overdue_count">%1$d देरी से ग्राहक को रिमाइंड करें</string>
@@ -578,9 +578,9 @@
     <string name="customer_no_dues">बकाया ₹0 ✓</string>
     <string name="customer_overdue_tag">देरी से</string>
     <string name="customer_pick_arrow">चुनें →</string>
-    <string name="customer_blocked_short">ब्लॉक</string>
-    <string name="customer_reminders_sent">रिमाइंडर भेजे गए: %1$d/%2$d</string>
-    <string name="customer_temporarily_blocked_msg">🚫 ओवरड्यू बिल बकाया होने से उधार अस्थायी रूप से बंद है — भुगतान होते ही अपने-आप अनब्लॉक हो जाएगा।</string>
+    <string name="customer_blocked_short">उधार बंद</string>
+    <string name="customer_reminders_sent">रिमाइंडर भेजे गए: %1$d</string>
+    <string name="customer_temporarily_blocked_msg">पुराना बकाया बाकी होने से नया उधार बंद है</string>
     <string name="voice_mode_ai_downloadable_msg">आपका फ़ोन स्मार्ट AI वॉइस बिलिंग सपोर्ट करता है! मुफ़्त ऑफ़लाइन स्मार्ट वॉइस पैक डाउनलोड करें (Wi-Fi बेहतर रहेगा) ताकि एक साथ कई आइटम और भी सटीक तरीके से बिल हों — सेटअप के बाद बिना इंटरनेट चलता है।</string>
     <string name="voice_mode_enable_ai_cta">स्मार्ट AI चालू करें</string>
     <string name="total_label">टोटल</string>
@@ -605,7 +605,7 @@
     <string name="customers_filter_all">सभी (%1$d)</string>
     <string name="customers_filter_due">बकाया (%1$d)</string>
     <string name="customers_filter_overdue">देरी से (%1$d)</string>
-    <string name="customers_filter_clear">क्लियर (%1$d)</string>
+    <string name="customers_filter_clear">बकाया नहीं (%1$d)</string>
     <string name="customers_empty_title">अभी कोई ग्राहक सेव नहीं है</string>
     <string name="customers_empty_subtitle">बकाया, रिमाइंडर और तेज़ बिलिंग के लिए अपना पहला ग्राहक जोड़ें।</string>
     <string name="customers_filter_empty_title">इस फ़िल्टर में कोई ग्राहक नहीं</string>
@@ -626,7 +626,7 @@
     <string name="customers_pending_due_label">बकाया उधार</string>
     <string name="customers_overdue_rem_label">देरी से • %1$d/10</string>
     <string name="customers_no_due_badge">कोई बकाया नहीं</string>
-    <string name="customers_blocked_badge">ब्लॉक</string>
+    <string name="customers_blocked_badge">उधार बंद</string>
     <string name="customers_action_remind">रिमाइंडर</string>
     <string name="customers_action_offer">ऑफ़र</string>
     <string name="customers_offer_message_wa">नमस्ते %1$s जी! %2$s पर आज आपके लिए खास ऑफ़र उपलब्ध हैं। कृपया जल्द पधारें!</string>
@@ -720,7 +720,7 @@
     <string name="tutorial_step_search_title">अपना पहला आइटम यहाँ से जोड़ें</string>
     <string name="tutorial_step_search_desc">इस बॉक्स में आइटम का नाम, मात्रा + दाम या सीधे रकम लिखें — या बारकोड आइकन दबाएँ।</string>
     <string name="tutorial_step_search_tip">उदाहरण: तुरंत ₹50 जोड़ने के लिए "50" लिखें, या "2 LED Bulb 120" टाइप करें।</string>
-    <string name="tutorial_step_blank_badge">स्कैन और बोलें</string>
+    <string name="tutorial_step_blank_badge">स्कैन या बोलें</string>
     <string name="tutorial_step_blank_title">स्कैन या बोलकर सीधे आइटम जोड़ें</string>
     <string name="tutorial_step_blank_desc">बारकोड स्कैन करने के लिए स्कैन दबाएँ, या बोलकर सामान जोड़ने के लिए बोलें चुनें।</string>
     <string name="tutorial_step_blank_tip">नया जुड़ा आइटम सबसे ऊपर दिखता है ताकि आप फटाफट जाँच सकें।</string>
@@ -737,7 +737,7 @@
     <string name="tutorial_step_udhaar_desc">तुरंत भुगतान के लिए नकद या UPI दबाएँ। पूरा बिल उधार लिखने के लिए उधार दबाएँ, या आधा अभी और आधा उधार के लिए बांटकर चुनें।</string>
     <string name="tutorial_step_udhaar_tip">बिना ग्राहक चुने उधार दबाएँगे, तो ग्राहक चुनें शीट अपने-आप खुल जाएगी।</string>
     <string name="tutorial_step_billbook_badge">बिल बुक</string>
-    <string name="tutorial_step_billbook_title">हर बिल अपने-आप बिल बुक में सेव होता है</string>
+    <string name="tutorial_step_billbook_title">हर बिल बिल बुक में सेव होता है</string>
     <string name="tutorial_step_billbook_desc">बिल बुक टैब में कभी भी सभी, उधार, नकद या UPI बिल छांटें, WhatsApp रसीद भेजें, वापसी दर्ज करें या बकाया उधार जमा करें।</string>
     <string name="tutorial_step_billbook_tip">ग्राहक-वार कुल उधार और रिमाइंडर के लिए बगल वाले ग्राहक टैब का उपयोग करें।</string>
     <string name="tutorial_step_ledger_badge">रोज़ का हिसाब</string>
@@ -754,13 +754,15 @@
     <string name="tutorial_bb_step1_desc">ऊपर किसी भी फ़िल्टर बटन को दबाकर तुरंत सभी बिल, बकाया उधार, नकद या UPI बिल गिनती के साथ देखें।</string>
     <string name="tutorial_bb_step1_tip">सिर्फ़ बकाया उधार देखने के लिए लाल रंग का उधार फ़िल्टर दबाएँ।</string>
     <string name="tutorial_bb_step2_badge">बिल विवरण और एक्शन</string>
-    <string name="tutorial_bb_step2_title">बिल खोलें, WhatsApp शेयर करें या वापसी दर्ज करें</string>
+    <string name="tutorial_bb_step2_title">बिल खोलें — शेयर, वापसी या रद्द करें</string>
     <string name="tutorial_bb_step2_desc">हर बिल की रकम, भुगतान मोड और स्टेटस यहाँ दिखता है। टैप करके रसीद, रिटर्न या रद्द करें।</string>
     <string name="tutorial_bb_step2_tip">ओवरड्यू उधार बिल अपने-आप लाल बॉर्डर के साथ हाइलाइट होते हैं।</string>
-    <string name="tutorial_bb_step3_badge">उधार जमा और रिमाइंडर</string>
-    <string name="tutorial_bb_step3_title">भुगतान जमा करें या 1 टैप में रिमाइंडर भेजें</string>
-    <string name="tutorial_bb_step3_desc">बकाया बिल पर जमा दबाकर नकद/UPI में भुगतान दर्ज करें या 1 टैप में रिमाइंडर भेजें।</string>
+    <string name="tutorial_bb_step3_badge">उधार भुगतान</string>
+    <string name="tutorial_bb_step3_title">1 टैप में नकद या UPI भुगतान दर्ज करें</string>
+    <string name="tutorial_bb_step3_desc">किसी भी उधार बिल पर ✓ भुगतान मिला दबाकर पूरा या आंशिक नकद/UPI भुगतान दर्ज करें।</string>
     <string name="tutorial_bb_step3_tip">आंशिक भुगतान करने पर बाकी रकम अपने-आप अपडेट होती है और ब्लॉक ग्राहक अनब्लॉक हो जाता है।</string>
+    <string name="tutorial_bb_remind_title">1 टैप में WhatsApp, कॉल या SMS रिमाइंडर भेजें</string>
+    <string name="tutorial_bb_remind_desc">किसी भी उधार बिल पर सीधे WhatsApp, कॉल या SMS दबाकर तुरंत रिमाइंडर भेजें।</string>
     <string name="tutorial_bb_step4_badge">बोलकर फ़िल्टर</string>
     <string name="tutorial_bb_step4_title">बिल बुक में बोलकर बिल छांटें</string>
     <string name="tutorial_bb_step4_desc">बिल बुक स्क्रीन पर फ्लोटिंग बोलें बटन दबाएँ और हिंदी या इंग्लिश में \"उधार\", \"नकद\" या \"UPI\" बोलकर तुरंत बिल छांटें।</string>
@@ -960,9 +962,9 @@
     <string name="tutorial_cart_step2_desc">हर नया जोड़ा, बोला या स्कैन किया गया आइटम हाइलाइट के साथ बिल में सबसे ऊपर आता है ताकि बिना स्क्रॉल किए तुरंत जाँच हो सके।</string>
     <string name="tutorial_cart_step2_tip">टिप: वही आइटम दोबारा जोड़ने पर उसकी मात्रा अपने-आप बढ़कर ऊपर आ जाती है।</string>
     <string name="tutorial_cart_step3_badge">एडिट और मात्रा</string>
-    <string name="tutorial_cart_step3_title">मात्रा बदलें, एडिट और हटाएं</string>
-    <string name="tutorial_cart_step3_desc">+ या − से मात्रा तुरंत बदलें, रेट/MRP/वैरिएंट बदलने के लिए आइटम नाम या पेंसिल पर टैप करें, या डिलीट आइकन से लाइन हटाएं।</string>
-    <string name="tutorial_cart_step3_tip">टिप: जब MRP बिक्री रेट से ज़्यादा हो, तो बिल पर ग्राहक की बचत अपने-आप दिखती है।</string>
+    <string name="tutorial_cart_step3_title">आइटम एडिट करें, मात्रा बदलें या हटाएँ</string>
+    <string name="tutorial_cart_step3_desc">नाम, रेट, MRP या वैरिएंट बदलने के लिए आइटम नाम या पेंसिल पर टैप करें। + / − से मात्रा बदलें या डिलीट से हटाएँ।</string>
+    <string name="tutorial_cart_step3_tip">जब MRP बिक्री रेट से ज़्यादा हो, तो बिल पर ग्राहक की बचत अपने-आप दिखती है।</string>
     <string name="tutorial_cart_step4_badge">चेकआउट</string>
     <string name="tutorial_cart_step4_title">लाइव सबटोटल, बचत और डिस्काउंट</string>
     <string name="tutorial_cart_step4_desc" formatted="false">नीचे कुल रकम और बचत देखें, ग्राहक चुनें या छूट लगाकर 1 टैप में बिल सेव करें।</string>
@@ -1138,15 +1140,15 @@
     <string name="tutorial_cart_step6_badge">नकद</string>
     <string name="tutorial_cart_step6_title">नकद भुगतान (1 टैप)</string>
     <string name="tutorial_cart_step6_desc">जब ग्राहक पूरे पैसे नकद दे, तो नकद पर टैप करें। बिल तुरंत सेव हो जाएगा और आज के नकद हिसाब में जुड़ जाएगा।</string>
-    <string name="tutorial_cart_step7_badge">यूपीआई</string>
-    <string name="tutorial_cart_step7_title">यूपीआई डिजिटल भुगतान</string>
-    <string name="tutorial_cart_step7_desc">PhonePe, Google Pay या Paytm से पैसा आने पर यूपीआई पर टैप करें। यह आज के यूपीआई हिसाब में दर्ज होगा ताकि बैंक मिलान आसान रहे।</string>
+    <string name="tutorial_cart_step7_badge">UPI</string>
+    <string name="tutorial_cart_step7_title">UPI डिजिटल भुगतान</string>
+    <string name="tutorial_cart_step7_desc">PhonePe, Google Pay या Paytm से पैसा आने पर UPI पर टैप करें। यह आज के UPI हिसाब में दर्ज होगा ताकि बैंक मिलान आसान रहे।</string>
     <string name="tutorial_cart_step8_badge">उधार</string>
     <string name="tutorial_cart_step8_title">उधार बिल बनाएं</string>
     <string name="tutorial_cart_step8_desc">पहले ग्राहक चुनें, फिर उधार दबाएँ — बकाया उनके खाते में अपने-आप जुड़ जाएगा।</string>
     <string name="tutorial_cart_step9_badge">बांटकर</string>
-    <string name="tutorial_cart_step9_title">बांटकर भुगतान (नकद + यूपीआई + उधार)</string>
-    <string name="tutorial_cart_step9_desc">जब ग्राहक कुछ पैसे नकद, कुछ यूपीआई या कुछ उधार रखे, तो बांटकर पर टैप करके हर हिस्से की रकम एक ही बिल में अलग-अलग डालें।</string>
+    <string name="tutorial_cart_step9_title">बांटकर भुगतान (नकद + UPI + उधार)</string>
+    <string name="tutorial_cart_step9_desc">जब ग्राहक कुछ पैसे नकद, कुछ UPI या कुछ उधार रखे, तो बांटकर पर टैप करके हर हिस्से की रकम एक ही बिल में अलग-अलग डालें।</string>
 
     <string name="sheet_badge_parsed_delete">आइटम हटाएं</string>
     <string name="sheet_tour_parsed_delete_title">बिल से आइटम हटाएं</string>
@@ -1176,12 +1178,12 @@
 
     <string name="sheet_badge_hisaab_total">कुल सेल</string>
     <string name="sheet_tour_hisaab_total_title">आज की कुल सेल</string>
-    <string name="sheet_tour_hisaab_total_desc">आज बने सभी बिलों (नकद + यूपीआई + उधार) का कुल जोड़ यहाँ एक नजर में दिखता है।</string>
+    <string name="sheet_tour_hisaab_total_desc">आज बने सभी बिलों (नकद + UPI + उधार) का कुल जोड़ यहाँ एक नजर में दिखता है।</string>
     <string name="sheet_badge_hisaab_cash">नकद सेल</string>
     <string name="sheet_tour_hisaab_cash_title">आज की नकद वसूली</string>
     <string name="sheet_tour_hisaab_cash_desc">आज नकद बिल और नकद बकाया जमा से आया कुल पैसा — शाम को गल्ले से सीधा मिलान करने के लिए।</string>
-    <string name="sheet_badge_hisaab_upi">यूपीआई सेल</string>
-    <string name="sheet_tour_hisaab_upi_title">आज की यूपीआई वसूली</string>
+    <string name="sheet_badge_hisaab_upi">UPI सेल</string>
+    <string name="sheet_tour_hisaab_upi_title">आज की UPI वसूली</string>
     <string name="sheet_tour_hisaab_upi_desc">आज PhonePe, GPay या Paytm से आई कुल डिजिटल रकम — अपने UPI ऐप या बैंक स्टेटमेंट से तुरंत मिलाएं।</string>
     <string name="sheet_badge_hisaab_credit">उधार सेल</string>
     <string name="sheet_tour_hisaab_credit_title">आज का नया उधार</string>

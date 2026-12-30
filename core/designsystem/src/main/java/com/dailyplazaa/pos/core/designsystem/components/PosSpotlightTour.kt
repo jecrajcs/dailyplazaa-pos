@@ -131,6 +131,10 @@ object PosSpotlightIds {
     const val TOP_BAR_LEDGER = "top_bar_ledger"
     const val BILLBOOK_FILTER_ROW = "billbook_filter_row"
     const val BILLBOOK_FIRST_CARD = "billbook_first_card"
+    const val BILLBOOK_UDHAAR_CARD = "billbook_udhaar_card"
+    const val BILLBOOK_EMPTY_CTA = "billbook_empty_cta"
+    const val BILLBOOK_UDHAAR_SETTLE_BTN = "billbook_udhaar_settle_btn"
+    const val BILLBOOK_UDHAAR_REMIND_ROW = "billbook_udhaar_remind_row"
     const val CUSTOMERS_KPI_ROW = "customers_kpi_row"
     const val CUSTOMERS_SEARCH_ADD_ROW = "customers_search_add_row"
     const val CUSTOMERS_EMPTY_ADD_BTN = "customers_empty_add_btn"
@@ -212,6 +216,8 @@ enum class PosTutorialTourId(
     SHOP_REGISTRATION_JOURNEY("tour_shop_registration", R.string.tutorial_read_only_action_shop),
     PERMISSIONS_VOICE_AI_JOURNEY("tour_permissions_voice_ai", R.string.tutorial_read_only_action_billing),
     RECEIPT_RETURN_JOURNEY("tour_receipt_return", R.string.tutorial_read_only_action_billbook),
+    BILLBOOK_EMPTY_GUIDE("tour_billbook_empty", R.string.tutorial_read_only_action_billbook),
+    CUSTOMERS_EMPTY_GUIDE("tour_customers_empty", R.string.tutorial_read_only_action_customers),
 }
 
 enum class SpotlightVisualPreview {
@@ -242,7 +248,9 @@ data class SpotlightStep(
     val title: String,
     val description: String,
     val tip: String? = null,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
+    val iconTint: Color = Color.Unspecified,
+    val iconSlot: (@Composable () -> Unit)? = null,
     val preview: SpotlightVisualPreview = SpotlightVisualPreview.NONE,
     val cornerRadiusDp: Dp = 16.dp,
     val paddingDp: Dp = 6.dp,
@@ -479,13 +487,38 @@ object PosTutorialPrefs {
         else -> hasSeenAutoTour(context)
     }
 
+    fun hasUnseenStepIds(
+        context: Context,
+        tourId: PosTutorialTourId,
+        stepIds: List<String>,
+    ): Boolean {
+        val legacySeen = isLegacyAutoTourSeen(context, tourId)
+        return stepIds.any { seenStepVersion(context, it, legacySeen) < 1 }
+    }
+
     fun filterAutoSteps(
         context: Context,
         tourId: PosTutorialTourId,
         baseSteps: List<SpotlightStep>,
+        registry: SpotlightRegistry? = null,
     ): List<SpotlightStep> {
         val legacySeen = isLegacyAutoTourSeen(context, tourId)
-        val unseen = baseSteps.filter { !hasSeenStep(context, it, legacySeen) }
+        val rendered = if (registry != null) {
+            baseSteps.filter { s ->
+                if (s.targetKey == null) {
+                    true
+                } else {
+                    val hasPrimary = registry.get(s.targetKey)?.let { it.width > 1f && it.height > 1f } == true
+                    val hasExtra = s.extraTargetKeys.any { key ->
+                        registry.get(key)?.let { it.width > 1f && it.height > 1f } == true
+                    }
+                    hasPrimary || hasExtra
+                }
+            }
+        } else {
+            baseSteps
+        }
+        val unseen = rendered.filter { !hasSeenStep(context, it, legacySeen) }
         if (unseen.isEmpty()) return emptyList()
         val cap = if (legacySeen) 2 else 3
         return unseen.take(cap)
@@ -499,14 +532,15 @@ object PosTutorialPrefs {
             .edit()
             .putBoolean(tourId.prefKey, true)
             .putInt("${tourId.prefKey}_ver", tourId.version)
-            .putBoolean(KEY_AUTO_BILLING_SEEN, true)
-            .putInt("${KEY_AUTO_BILLING_SEEN}_ver", PosTutorialTourId.FULL_BILLING_JOURNEY.version)
             .apply()
     }
 }
 
 @Composable
 fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
+    val primaryTint = MaterialTheme.colorScheme.primary
+    val errorTint = MaterialTheme.colorScheme.error
+    val ext = MaterialTheme.extendedColors
     val stepSearch = SpotlightStep(
         id = "step_search",
         targetKey = PosSpotlightIds.BILLING_SEARCH_BAR,
@@ -515,6 +549,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
         description = stringResource(R.string.tutorial_step_search_desc),
         tip = stringResource(R.string.tutorial_step_search_tip),
         icon = PosIcons.Search,
+        iconTint = primaryTint,
         cornerRadiusDp = 16.dp,
         paddingDp = 4.dp,
     )
@@ -526,6 +561,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
         description = stringResource(R.string.tutorial_step_blank_desc),
         tip = stringResource(R.string.tutorial_step_blank_tip),
         icon = PosIcons.ScanBarcode,
+        iconTint = primaryTint,
         cornerRadiusDp = 18.dp,
     )
     val stepVoice = SpotlightStep(
@@ -536,6 +572,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
         description = stringResource(R.string.tutorial_step_voice_desc),
         tip = stringResource(R.string.tutorial_step_voice_tip),
         icon = PosIcons.Mic,
+        iconTint = primaryTint,
         cornerRadiusDp = 32.dp,
         paddingDp = 8.dp,
     )
@@ -547,6 +584,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
         description = stringResource(R.string.tutorial_step_customer_desc),
         tip = stringResource(R.string.tutorial_step_customer_tip),
         icon = PosIcons.UserRound,
+        iconTint = ext.info,
         preview = SpotlightVisualPreview.CUSTOMER_DISCOUNT_BAR,
         cornerRadiusDp = 16.dp,
     )
@@ -558,6 +596,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
         description = stringResource(R.string.tutorial_step_udhaar_desc),
         tip = stringResource(R.string.tutorial_step_udhaar_tip),
         icon = PosIcons.BookOpen,
+        iconTint = ext.info,
         preview = SpotlightVisualPreview.PAYMENT_MODES_BAR,
         cornerRadiusDp = 16.dp,
     )
@@ -569,6 +608,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
         description = stringResource(R.string.tutorial_step_billbook_desc),
         tip = stringResource(R.string.tutorial_step_billbook_tip),
         icon = PosIcons.BookText,
+        iconTint = ext.info,
         cornerRadiusDp = 14.dp,
         paddingDp = 4.dp,
     )
@@ -580,16 +620,30 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
         description = stringResource(R.string.tutorial_step_ledger_desc),
         tip = stringResource(R.string.tutorial_step_ledger_tip),
         icon = PosIcons.PieChart,
+        iconTint = ext.success,
+        cornerRadiusDp = 16.dp,
+    )
+
+    val stepCartItemEdit = SpotlightStep(
+        id = "step_cart_item_edit",
+        targetKey = PosSpotlightIds.BILLING_FIRST_CART_ITEM,
+        badge = stringResource(R.string.tutorial_cart_step3_badge),
+        title = stringResource(R.string.tutorial_cart_step3_title),
+        description = stringResource(R.string.tutorial_cart_step3_desc),
+        tip = stringResource(R.string.tutorial_cart_step3_tip),
+        icon = PosIcons.Pencil,
+        iconTint = primaryTint,
         cornerRadiusDp = 16.dp,
     )
 
     return when (tourId) {
         PosTutorialTourId.FULL_BILLING_JOURNEY -> listOf(
             stepSearch,
+            stepBlankActions,
             stepVoice,
+            stepCartItemEdit,
             stepCustomerDiscount,
             stepPayUdhaar,
-            stepBillBook,
         )
         PosTutorialTourId.BLANK_SCREEN_ADD_BILL -> listOf(
             stepSearch,
@@ -611,6 +665,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_bb_step1_desc),
                 tip = stringResource(R.string.tutorial_bb_step1_tip),
                 icon = PosIcons.BookText,
+                iconTint = ext.info,
                 cornerRadiusDp = 14.dp,
                 paddingDp = 4.dp,
             ),
@@ -621,20 +676,35 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 title = stringResource(R.string.tutorial_bb_step2_title),
                 description = stringResource(R.string.tutorial_bb_step2_desc),
                 tip = stringResource(R.string.tutorial_bb_step2_tip),
-                icon = PosIcons.Receipt,
+                icon = PosIcons.ReceiptIndianRupee,
+                iconTint = primaryTint,
                 preview = SpotlightVisualPreview.BILLBOOK_CARD_ACTIONS,
                 cornerRadiusDp = 18.dp,
             ),
             SpotlightStep(
                 id = "bb_step_settle_remind",
-                targetKey = PosSpotlightIds.BILLBOOK_FIRST_CARD,
-                extraTargetKeys = listOf(PosSpotlightIds.BILLBOOK_FILTER_ROW),
+                targetKey = PosSpotlightIds.BILLBOOK_UDHAAR_SETTLE_BTN,
                 badge = stringResource(R.string.tutorial_bb_step3_badge),
                 title = stringResource(R.string.tutorial_bb_step3_title),
                 description = stringResource(R.string.tutorial_bb_step3_desc),
                 tip = stringResource(R.string.tutorial_bb_step3_tip),
-                icon = PosIcons.PhoneCall,
+                icon = PosIcons.Banknote,
+                iconTint = ext.success,
                 preview = SpotlightVisualPreview.BILLBOOK_UDHAAR_SETTLE,
+                cornerRadiusDp = 14.dp,
+                paddingDp = 4.dp,
+            ),
+            SpotlightStep(
+                id = "bb_step_udhaar_remind",
+                targetKey = PosSpotlightIds.BILLBOOK_UDHAAR_REMIND_ROW,
+                badge = stringResource(R.string.sheet_badge_reminder),
+                title = stringResource(R.string.tutorial_bb_remind_title),
+                description = stringResource(R.string.tutorial_bb_remind_desc),
+                tip = stringResource(R.string.tutorial_cs_step3_tip),
+                icon = PosIcons.Bell,
+                iconTint = ext.warningDark,
+                cornerRadiusDp = 14.dp,
+                paddingDp = 4.dp,
             ),
             SpotlightStep(
                 id = "bb_step_customers_tab",
@@ -644,6 +714,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_bb_step5_desc),
                 tip = stringResource(R.string.tutorial_bb_step5_tip),
                 icon = PosIcons.Users,
+                iconTint = ext.info,
                 cornerRadiusDp = 14.dp,
                 paddingDp = 4.dp,
             ),
@@ -657,6 +728,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cust_step1_desc),
                 tip = stringResource(R.string.tutorial_cust_step1_tip),
                 icon = PosIcons.Users,
+                iconTint = ext.info,
                 cornerRadiusDp = 16.dp,
                 paddingDp = 4.dp,
             ),
@@ -669,6 +741,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cust_step2_desc),
                 tip = stringResource(R.string.tutorial_cust_step2_tip),
                 icon = PosIcons.UserPlus,
+                iconTint = ext.info,
                 cornerRadiusDp = 16.dp,
                 paddingDp = 4.dp,
             ),
@@ -680,6 +753,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cust_step3_desc),
                 tip = stringResource(R.string.tutorial_cust_step3_tip),
                 icon = PosIcons.Clock,
+                iconTint = ext.warningDark,
                 cornerRadiusDp = 14.dp,
                 paddingDp = 4.dp,
             ),
@@ -691,6 +765,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cust_step4_desc),
                 tip = stringResource(R.string.tutorial_cust_step4_tip),
                 icon = PosIcons.UserRound,
+                iconTint = ext.info,
                 preview = SpotlightVisualPreview.CUSTOMERS_CARD_ACTIONS,
                 cornerRadiusDp = 18.dp,
             ),
@@ -704,6 +779,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_shop_step1_desc),
                 tip = stringResource(R.string.tutorial_shop_step1_tip),
                 icon = PosIcons.Store,
+                iconTint = ext.info,
                 cornerRadiusDp = 20.dp,
             ),
             SpotlightStep(
@@ -714,6 +790,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_shop_step2_desc),
                 tip = stringResource(R.string.tutorial_shop_step2_tip),
                 icon = PosIcons.PieChart,
+                iconTint = ext.success,
                 preview = SpotlightVisualPreview.SHOP_PROFIT_SUMMARY,
                 cornerRadiusDp = 18.dp,
             ),
@@ -726,6 +803,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_shop_step3_desc),
                 tip = stringResource(R.string.tutorial_shop_step3_tip),
                 icon = PosIcons.Package,
+                iconTint = ext.info,
                 preview = SpotlightVisualPreview.SHOP_CATALOG_RATES,
             ),
             SpotlightStep(
@@ -737,6 +815,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_shop_step4_desc),
                 tip = stringResource(R.string.tutorial_shop_step4_tip),
                 icon = PosIcons.ReceiptIndianRupee,
+                iconTint = primaryTint,
                 preview = SpotlightVisualPreview.SHOP_TOP_INSIGHTS,
             ),
             SpotlightStep(
@@ -747,6 +826,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_shop_step5_desc),
                 tip = stringResource(R.string.tutorial_shop_step5_tip),
                 icon = PosIcons.Pencil,
+                iconTint = primaryTint,
                 cornerRadiusDp = 16.dp,
                 paddingDp = 6.dp,
             ),
@@ -760,6 +840,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_hisaab_step1_desc),
                 tip = stringResource(R.string.tutorial_hisaab_step1_tip),
                 icon = PosIcons.PieChart,
+                iconTint = ext.success,
                 cornerRadiusDp = 16.dp,
             ),
             SpotlightStep(
@@ -770,6 +851,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_hisaab_step2_desc),
                 tip = stringResource(R.string.tutorial_hisaab_step2_tip),
                 icon = PosIcons.Banknote,
+                iconTint = ext.success,
                 preview = SpotlightVisualPreview.HISAAB_TODAY_SALES,
             ),
             SpotlightStep(
@@ -780,6 +862,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_hisaab_step3_desc),
                 tip = stringResource(R.string.tutorial_hisaab_step3_tip),
                 icon = PosIcons.Clock,
+                iconTint = ext.warningDark,
                 preview = SpotlightVisualPreview.HISAAB_PENDING_DUES,
             ),
             SpotlightStep(
@@ -790,6 +873,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_hisaab_step4_desc),
                 tip = stringResource(R.string.tutorial_hisaab_step4_tip),
                 icon = PosIcons.Package,
+                iconTint = ext.info,
                 preview = SpotlightVisualPreview.HISAAB_UNCATALOGUED_SAVE,
             ),
         )
@@ -802,6 +886,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_set_free_desc),
                 tip = stringResource(R.string.tutorial_set_free_tip),
                 icon = PosIcons.BadgeCheck,
+                iconTint = ext.success,
                 preview = SpotlightVisualPreview.SETTINGS_FREE_USAGE_PREVIEW,
                 cornerRadiusDp = 20.dp,
             ),
@@ -813,6 +898,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_set_step1_desc),
                 tip = stringResource(R.string.tutorial_set_step1_tip),
                 icon = PosIcons.ShieldCheck,
+                iconTint = ext.success,
                 cornerRadiusDp = 18.dp,
             ),
             SpotlightStep(
@@ -845,6 +931,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_set_step4_desc),
                 tip = stringResource(R.string.tutorial_set_step4_tip),
                 icon = PosIcons.Lightbulb,
+                iconTint = ext.warningDark,
                 preview = SpotlightVisualPreview.SETTINGS_SAFETY_PREVIEW,
                 cornerRadiusDp = 18.dp,
             ),
@@ -858,6 +945,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_bs_step1_desc),
                 tip = stringResource(R.string.tutorial_bs_step1_tip),
                 icon = PosIcons.ScanBarcode,
+                iconTint = primaryTint,
                 cornerRadiusDp = 18.dp,
             ),
             SpotlightStep(
@@ -868,6 +956,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_bs_step2_desc),
                 tip = stringResource(R.string.tutorial_bs_step2_tip),
                 icon = PosIcons.Mic,
+                iconTint = primaryTint,
                 cornerRadiusDp = 32.dp,
                 paddingDp = 8.dp,
             ),
@@ -880,6 +969,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_bs_step3_desc),
                 tip = stringResource(R.string.tutorial_bs_step3_tip),
                 icon = PosIcons.Pencil,
+                iconTint = primaryTint,
             ),
             SpotlightStep(
                 id = "bs_discount",
@@ -889,6 +979,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_bs_step4_desc),
                 tip = stringResource(R.string.tutorial_bs_step4_tip),
                 icon = PosIcons.ReceiptIndianRupee,
+                iconTint = primaryTint,
                 preview = SpotlightVisualPreview.CUSTOMER_DISCOUNT_BAR,
             ),
             SpotlightStep(
@@ -900,6 +991,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_bs_step5_desc),
                 tip = stringResource(R.string.tutorial_bs_step5_tip),
                 icon = PosIcons.Split,
+                iconTint = primaryTint,
                 preview = SpotlightVisualPreview.PAYMENT_MODES_BAR,
             ),
         )
@@ -913,6 +1005,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_bbs_step1_desc),
                 tip = stringResource(R.string.tutorial_bbs_step1_tip),
                 icon = PosIcons.Banknote,
+                iconTint = ext.success,
                 preview = SpotlightVisualPreview.BILLBOOK_UDHAAR_SETTLE,
             ),
             SpotlightStep(
@@ -924,6 +1017,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_bbs_step2_desc),
                 tip = stringResource(R.string.tutorial_bbs_step2_tip),
                 icon = PosIcons.RotateCcw,
+                iconTint = ext.warningDark,
                 preview = SpotlightVisualPreview.BILLBOOK_CARD_ACTIONS,
             ),
             SpotlightStep(
@@ -935,6 +1029,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_bbs_step3_desc),
                 tip = stringResource(R.string.tutorial_bbs_step3_tip),
                 icon = PosIcons.Ban,
+                iconTint = errorTint,
             ),
         )
         PosTutorialTourId.CUSTOMER_SHEETS_GUIDE -> listOf(
@@ -947,6 +1042,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cs_step1_desc),
                 tip = stringResource(R.string.tutorial_cs_step1_tip),
                 icon = PosIcons.UserPlus,
+                iconTint = ext.info,
                 cornerRadiusDp = 16.dp,
             ),
             SpotlightStep(
@@ -957,6 +1053,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cs_step2_desc),
                 tip = stringResource(R.string.tutorial_cs_step2_tip),
                 icon = PosIcons.BookOpen,
+                iconTint = ext.info,
                 preview = SpotlightVisualPreview.CUSTOMERS_CARD_ACTIONS,
             ),
             SpotlightStep(
@@ -968,6 +1065,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cs_step3_desc),
                 tip = stringResource(R.string.tutorial_cs_step3_tip),
                 icon = PosIcons.MessageSquareText,
+                iconTint = ext.info,
                 preview = SpotlightVisualPreview.BILLBOOK_UDHAAR_SETTLE,
             ),
             SpotlightStep(
@@ -979,6 +1077,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cs_step4_desc),
                 tip = stringResource(R.string.tutorial_cs_step4_tip),
                 icon = PosIcons.ShieldCheck,
+                iconTint = ext.success,
                 preview = SpotlightVisualPreview.CUSTOMERS_LEDGER_OTP,
             ),
         )
@@ -991,6 +1090,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_ss_step1_desc),
                 tip = stringResource(R.string.tutorial_ss_step1_tip),
                 icon = PosIcons.Store,
+                iconTint = ext.info,
                 cornerRadiusDp = 20.dp,
             ),
             SpotlightStep(
@@ -1002,6 +1102,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_ss_step2_desc),
                 tip = stringResource(R.string.tutorial_ss_step2_tip),
                 icon = PosIcons.Package,
+                iconTint = ext.info,
                 preview = SpotlightVisualPreview.SHOP_CATALOG_RATES,
             ),
             SpotlightStep(
@@ -1013,6 +1114,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_ss_step3_desc),
                 tip = stringResource(R.string.tutorial_ss_step3_tip),
                 icon = PosIcons.PieChart,
+                iconTint = ext.success,
                 preview = SpotlightVisualPreview.SHOP_PROFIT_SUMMARY,
             ),
             SpotlightStep(
@@ -1024,6 +1126,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_ss_step4_desc),
                 tip = stringResource(R.string.tutorial_ss_step4_tip),
                 icon = PosIcons.ReceiptIndianRupee,
+                iconTint = primaryTint,
                 preview = SpotlightVisualPreview.SHOP_TOP_INSIGHTS,
             ),
         )
@@ -1036,6 +1139,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cart_step1_desc),
                 tip = stringResource(R.string.tutorial_cart_step1_tip),
                 icon = PosIcons.Package,
+                iconTint = ext.info,
                 cornerRadiusDp = 16.dp,
             ),
             SpotlightStep(
@@ -1047,6 +1151,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cart_step2_desc),
                 tip = stringResource(R.string.tutorial_cart_step2_tip),
                 icon = PosIcons.Zap,
+                iconTint = primaryTint,
                 cornerRadiusDp = 14.dp,
             ),
             SpotlightStep(
@@ -1058,6 +1163,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cart_step3_desc),
                 tip = stringResource(R.string.tutorial_cart_step3_tip),
                 icon = PosIcons.Pencil,
+                iconTint = primaryTint,
                 cornerRadiusDp = 18.dp,
             ),
             SpotlightStep(
@@ -1069,6 +1175,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_cart_step4_desc),
                 tip = stringResource(R.string.tutorial_cart_step4_tip),
                 icon = PosIcons.ReceiptIndianRupee,
+                iconTint = primaryTint,
                 preview = SpotlightVisualPreview.CUSTOMER_DISCOUNT_BAR,
             ),
             SpotlightStep(
@@ -1078,6 +1185,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 title = stringResource(R.string.tutorial_cart_step5_title),
                 description = stringResource(R.string.tutorial_cart_step5_desc),
                 icon = PosIcons.UserRound,
+                iconTint = ext.info,
                 cornerRadiusDp = 14.dp,
             ),
             SpotlightStep(
@@ -1087,6 +1195,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 title = stringResource(R.string.tutorial_cart_step6_title),
                 description = stringResource(R.string.tutorial_cart_step6_desc),
                 icon = PosIcons.Banknote,
+                iconTint = ext.success,
                 cornerRadiusDp = 14.dp,
             ),
             SpotlightStep(
@@ -1096,6 +1205,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 title = stringResource(R.string.tutorial_cart_step7_title),
                 description = stringResource(R.string.tutorial_cart_step7_desc),
                 icon = PosIcons.QrCode,
+                iconTint = ext.info,
                 cornerRadiusDp = 14.dp,
             ),
             SpotlightStep(
@@ -1105,6 +1215,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 title = stringResource(R.string.tutorial_cart_step8_title),
                 description = stringResource(R.string.tutorial_cart_step8_desc),
                 icon = PosIcons.BookOpen,
+                iconTint = ext.info,
                 cornerRadiusDp = 14.dp,
             ),
             SpotlightStep(
@@ -1114,6 +1225,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 title = stringResource(R.string.tutorial_cart_step9_title),
                 description = stringResource(R.string.tutorial_cart_step9_desc),
                 icon = PosIcons.Split,
+                iconTint = primaryTint,
                 cornerRadiusDp = 14.dp,
             ),
         )
@@ -1126,6 +1238,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_overdue_step1_desc),
                 tip = stringResource(R.string.tutorial_overdue_step1_tip),
                 icon = PosIcons.MessageSquareText,
+                iconTint = ext.info,
                 cornerRadiusDp = 16.dp,
             ),
             SpotlightStep(
@@ -1136,6 +1249,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_overdue_step2_desc),
                 tip = stringResource(R.string.tutorial_overdue_step2_tip),
                 icon = PosIcons.Ban,
+                iconTint = errorTint,
                 preview = SpotlightVisualPreview.CUSTOMERS_CARD_ACTIONS,
             ),
             SpotlightStep(
@@ -1147,6 +1261,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_overdue_step3_desc),
                 tip = stringResource(R.string.tutorial_overdue_step3_tip),
                 icon = PosIcons.ShieldCheck,
+                iconTint = ext.success,
                 preview = SpotlightVisualPreview.CUSTOMER_DISCOUNT_BAR,
             ),
             SpotlightStep(
@@ -1158,6 +1273,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_overdue_step4_desc),
                 tip = stringResource(R.string.tutorial_overdue_step4_tip),
                 icon = PosIcons.Banknote,
+                iconTint = ext.success,
                 preview = SpotlightVisualPreview.BILLBOOK_UDHAAR_SETTLE,
             ),
         )
@@ -1170,6 +1286,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_shopreg_step1_desc),
                 tip = stringResource(R.string.tutorial_shopreg_step1_tip),
                 icon = PosIcons.Store,
+                iconTint = ext.info,
                 cornerRadiusDp = 20.dp,
             ),
             SpotlightStep(
@@ -1180,6 +1297,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_shopreg_step2_desc),
                 tip = stringResource(R.string.tutorial_shopreg_step2_tip),
                 icon = PosIcons.CircleCheck,
+                iconTint = ext.success,
             ),
             SpotlightStep(
                 id = "shopreg_location",
@@ -1189,6 +1307,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_shopreg_step3_desc),
                 tip = stringResource(R.string.tutorial_shopreg_step3_tip),
                 icon = PosIcons.MapPin,
+                iconTint = ext.info,
             ),
             SpotlightStep(
                 id = "shopreg_save",
@@ -1198,6 +1317,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_shopreg_step4_desc),
                 tip = stringResource(R.string.tutorial_shopreg_step4_tip),
                 icon = PosIcons.BadgeCheck,
+                iconTint = ext.success,
                 cornerRadiusDp = 16.dp,
             ),
         )
@@ -1210,6 +1330,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_permvoice_step1_desc),
                 tip = stringResource(R.string.tutorial_permvoice_step1_tip),
                 icon = PosIcons.ShieldCheck,
+                iconTint = ext.success,
                 cornerRadiusDp = 20.dp,
             ),
             SpotlightStep(
@@ -1230,6 +1351,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_permvoice_step3_desc),
                 tip = stringResource(R.string.tutorial_permvoice_step3_tip),
                 icon = PosIcons.Mic,
+                iconTint = primaryTint,
             ),
             SpotlightStep(
                 id = "pv_voice_speak",
@@ -1239,6 +1361,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_permvoice_step4_desc),
                 tip = stringResource(R.string.tutorial_permvoice_step4_tip),
                 icon = PosIcons.Zap,
+                iconTint = primaryTint,
             ),
         )
         PosTutorialTourId.RECEIPT_RETURN_JOURNEY -> listOf(
@@ -1249,7 +1372,8 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 title = stringResource(R.string.tutorial_receipt_step1_title),
                 description = stringResource(R.string.tutorial_receipt_step1_desc),
                 tip = stringResource(R.string.tutorial_receipt_step1_tip),
-                icon = PosIcons.Receipt,
+                icon = PosIcons.ReceiptIndianRupee,
+                iconTint = primaryTint,
                 preview = SpotlightVisualPreview.BILLBOOK_CARD_ACTIONS,
             ),
             SpotlightStep(
@@ -1260,6 +1384,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_receipt_step2_desc),
                 tip = stringResource(R.string.tutorial_receipt_step2_tip),
                 icon = PosIcons.Share2,
+                iconTint = primaryTint,
                 preview = SpotlightVisualPreview.BILLBOOK_CARD_ACTIONS,
             ),
             SpotlightStep(
@@ -1271,6 +1396,7 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_receipt_step3_desc),
                 tip = stringResource(R.string.tutorial_receipt_step3_tip),
                 icon = PosIcons.RotateCcw,
+                iconTint = ext.warningDark,
                 preview = SpotlightVisualPreview.BILLBOOK_CARD_ACTIONS,
             ),
             SpotlightStep(
@@ -1282,7 +1408,36 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 description = stringResource(R.string.tutorial_receipt_step4_desc),
                 tip = stringResource(R.string.tutorial_receipt_step4_tip),
                 icon = PosIcons.Banknote,
+                iconTint = ext.success,
                 preview = SpotlightVisualPreview.BILLBOOK_UDHAAR_SETTLE,
+            ),
+        )
+        PosTutorialTourId.BILLBOOK_EMPTY_GUIDE -> listOf(
+            SpotlightStep(
+                id = "bb_empty_create_bill",
+                targetKey = PosSpotlightIds.BILLBOOK_EMPTY_CTA,
+                badge = stringResource(R.string.billbook_new_bill_short),
+                title = stringResource(R.string.billbook_new_bill_cta),
+                description = stringResource(R.string.empty_bills_subtitle),
+                tip = stringResource(R.string.tutorial_step_billbook_tip),
+                icon = PosIcons.ReceiptIndianRupee,
+                iconTint = primaryTint,
+                cornerRadiusDp = 16.dp,
+                paddingDp = 6.dp,
+            ),
+        )
+        PosTutorialTourId.CUSTOMERS_EMPTY_GUIDE -> listOf(
+            SpotlightStep(
+                id = "cust_empty_add_first",
+                targetKey = PosSpotlightIds.CUSTOMERS_EMPTY_ADD_BTN,
+                badge = stringResource(R.string.customers_add_short),
+                title = stringResource(R.string.customer_add_sheet_title),
+                description = stringResource(R.string.customers_empty_subtitle),
+                tip = stringResource(R.string.tutorial_cust_step2_tip),
+                icon = PosIcons.UserPlus,
+                iconTint = ext.info,
+                cornerRadiusDp = 16.dp,
+                paddingDp = 6.dp,
             ),
         )
     }
@@ -1295,12 +1450,14 @@ fun PosSpotlightOverlay(
     onComplete: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onNoTargets: (() -> Unit)? = null,
+    onActiveStepsShown: ((List<SpotlightStep>) -> Unit)? = null,
 ) {
     if (steps.isEmpty()) return
 
-    // Contextual Tutoring: automatically omit steps whose UI target(s) are not currently
-    // rendered (e.g., skip "Select from saved list" when a list/cart is empty), while
-    // keeping explicit targetless overview steps (targetKey == null).
+    // Strict Contextual Tutoring: ONLY show steps whose UI target(s) are currently rendered
+    // on screen (or explicit targetKey == null overview steps). If zero targets are live,
+    // abort silently instead of rendering floating cards over empty/mismatched screens.
     val contextualSteps = steps.filter { s ->
         if (s.targetKey == null) {
             true
@@ -1312,7 +1469,13 @@ fun PosSpotlightOverlay(
             hasPrimary || hasExtra
         }
     }
-    val activeSteps = if (contextualSteps.isNotEmpty()) contextualSteps else steps
+    if (contextualSteps.isEmpty()) {
+        LaunchedEffect(steps) {
+            onNoTargets?.invoke() ?: onDismiss()
+        }
+        return
+    }
+    val activeSteps = contextualSteps
 
     var currentIndex by remember(steps) { mutableIntStateOf(0) }
     val safeIndex = currentIndex.coerceIn(0, activeSteps.lastIndex)
@@ -1349,6 +1512,7 @@ fun PosSpotlightOverlay(
 
     BackHandler(onBack = {
         speaker.stop()
+        onActiveStepsShown?.invoke(activeSteps)
         onDismiss()
     })
 
@@ -1554,11 +1718,13 @@ fun PosSpotlightOverlay(
                         if (currentIndex < activeSteps.lastIndex) {
                             currentIndex += 1
                         } else {
+                            onActiveStepsShown?.invoke(activeSteps)
                             onComplete()
                         }
                     },
                     onSkip = {
                         speaker.stop()
+                        onActiveStepsShown?.invoke(activeSteps)
                         onDismiss()
                     },
                 )
@@ -1573,11 +1739,24 @@ fun PosSpotlightOverlay(
  * far-right Skip/Dismiss button, icon, typography, tip pill, and pager dots are 100% consistent.
  */
 @Composable
+fun PosGuideIcon(
+    imageVector: ImageVector,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Icon(
+        imageVector = imageVector,
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(22.dp),
+    )
+}
+
+@Composable
 fun PosGuideCard(
     badge: String,
     title: String,
     description: String,
-    icon: ImageVector,
+    icon: (@Composable () -> Unit)? = null,
     isVoiceGuideOn: Boolean,
     onToggleVoiceGuide: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1602,7 +1781,7 @@ fun PosGuideCard(
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
             },
         ),
-        border = BorderStroke(1.dp, ext.primaryBorder),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = if (elevated) 14.dp else 0.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -1626,9 +1805,8 @@ fun PosGuideCard(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, ext.primaryBorder),
-                        modifier = Modifier.height(32.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+                        modifier = Modifier.height(30.dp),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -1636,8 +1814,8 @@ fun PosGuideCard(
                         ) {
                             Text(
                                 text = badge,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1656,12 +1834,8 @@ fun PosGuideCard(
                         Surface(
                             onClick = onRightAction,
                             shape = CircleShape,
-                            color = if (rightActionShowArrow) {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            border = if (rightActionShowArrow) null else BorderStroke(1.dp, ext.primaryBorder),
+                            color = Color.Transparent,
+                            border = if (rightActionShowArrow) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier
                                 .height(32.dp)
                                 .then(
@@ -1707,19 +1881,15 @@ fun PosGuideCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, ext.primaryBorder),
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
+                if (icon != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            icon()
+                        }
                     }
                 }
                 Column(
@@ -1815,11 +1985,28 @@ private fun SpotlightTooltipCard(
     val isFirst = stepIndex == 0
     val isLast = stepIndex == totalSteps - 1
 
+    val resolvedIconSlot: (@Composable () -> Unit)? = when {
+        step.iconSlot != null -> step.iconSlot
+        step.icon != null -> {
+            {
+                PosGuideIcon(
+                    imageVector = step.icon,
+                    tint = if (step.iconTint != Color.Unspecified) {
+                        step.iconTint
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+        else -> null
+    }
+
     PosGuideCard(
         badge = step.badge,
         title = step.title,
         description = step.description,
-        icon = step.icon,
+        icon = resolvedIconSlot,
         isVoiceGuideOn = isVoiceGuideOn,
         onToggleVoiceGuide = onToggleVoiceGuide,
         tip = step.tip,
@@ -2543,7 +2730,11 @@ fun PosSheetHelpButton(
  * Builds section-by-section live Spotlight steps rendered INSIDE an open PosModalBottomSheet.
  */
 @Composable
-fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = when (sheetId) {
+fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> {
+    val primaryTint = MaterialTheme.colorScheme.primary
+    val errorTint = MaterialTheme.colorScheme.error
+    val ext = MaterialTheme.extendedColors
+    return when (sheetId) {
     PosSheetTourId.DISCOUNT -> listOf(
         SpotlightStep(
             id = "sh_disc_1",
@@ -2553,6 +2744,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_discount_s1_desc),
             tip = stringResource(R.string.tutorial_bs_step4_tip),
             icon = PosIcons.ReceiptIndianRupee,
+            iconTint = primaryTint,
             cornerRadiusDp = 18.dp,
         ),
         SpotlightStep(
@@ -2562,6 +2754,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_discount_s2_title),
             description = stringResource(R.string.sheet_tour_discount_s2_desc),
             icon = PosIcons.Zap,
+            iconTint = primaryTint,
             cornerRadiusDp = 16.dp,
         ),
     )
@@ -2573,6 +2766,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_split_s1_title),
             description = stringResource(R.string.sheet_tour_split_s1_desc),
             icon = PosIcons.Banknote,
+            iconTint = ext.success,
             cornerRadiusDp = 20.dp,
         ),
         SpotlightStep(
@@ -2583,6 +2777,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_split_s2_desc),
             tip = stringResource(R.string.tutorial_bs_step5_tip),
             icon = PosIcons.Split,
+            iconTint = primaryTint,
             cornerRadiusDp = 20.dp,
         ),
     )
@@ -2594,6 +2789,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_picker_s1_title),
             description = stringResource(R.string.sheet_tour_picker_s1_desc),
             icon = PosIcons.Search,
+            iconTint = primaryTint,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2604,6 +2800,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_picker_add_title),
             description = stringResource(R.string.sheet_tour_picker_add_desc),
             icon = PosIcons.UserPlus,
+            iconTint = ext.info,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2614,6 +2811,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_picker_s2_desc),
             tip = stringResource(R.string.sheet_help_customer_picker_tip),
             icon = PosIcons.Users,
+            iconTint = ext.info,
             cornerRadiusDp = 16.dp,
         ),
     )
@@ -2625,6 +2823,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_scanner_s1_title),
             description = stringResource(R.string.sheet_tour_scanner_s1_desc),
             icon = PosIcons.ScanBarcode,
+            iconTint = primaryTint,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2634,6 +2833,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_scanner_torch_title),
             description = stringResource(R.string.sheet_tour_scanner_torch_desc),
             icon = PosIcons.Zap,
+            iconTint = primaryTint,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2644,6 +2844,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_scanner_s2_desc),
             tip = stringResource(R.string.tutorial_bs_step1_tip),
             icon = PosIcons.Pencil,
+            iconTint = primaryTint,
             cornerRadiusDp = 16.dp,
         ),
     )
@@ -2655,6 +2856,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_voice_input_title),
             description = stringResource(R.string.sheet_tour_voice_input_desc),
             icon = PosIcons.Mic,
+            iconTint = primaryTint,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2664,6 +2866,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_voice_chips_title),
             description = stringResource(R.string.sheet_tour_voice_chips_desc),
             icon = PosIcons.Zap,
+            iconTint = primaryTint,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2674,6 +2877,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_voice_preview_desc),
             tip = stringResource(R.string.tutorial_bs_step2_tip),
             icon = PosIcons.CircleCheck,
+            iconTint = ext.success,
             cornerRadiusDp = 18.dp,
         ),
     )
@@ -2685,6 +2889,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_parsed_delete_title),
             description = stringResource(R.string.sheet_tour_parsed_delete_desc),
             icon = PosIcons.Trash2,
+            iconTint = errorTint,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2694,6 +2899,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_parsed_s1_title),
             description = stringResource(R.string.sheet_tour_parsed_s1_desc),
             icon = PosIcons.Pencil,
+            iconTint = primaryTint,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2703,6 +2909,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_parsed_variant_title),
             description = stringResource(R.string.sheet_tour_parsed_variant_desc),
             icon = PosIcons.Package,
+            iconTint = ext.info,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2712,6 +2919,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_parsed_mrp_title),
             description = stringResource(R.string.sheet_tour_parsed_mrp_desc),
             icon = PosIcons.ReceiptIndianRupee,
+            iconTint = primaryTint,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2721,6 +2929,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_parsed_brand_title),
             description = stringResource(R.string.sheet_tour_parsed_brand_desc),
             icon = PosIcons.BadgeCheck,
+            iconTint = ext.success,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2731,6 +2940,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_parsed_category_desc),
             tip = stringResource(R.string.tutorial_bs_step3_tip),
             icon = PosIcons.Store,
+            iconTint = ext.info,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2739,7 +2949,8 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             badge = stringResource(R.string.sheet_badge_parsed_total),
             title = stringResource(R.string.sheet_tour_parsed_total_title),
             description = stringResource(R.string.sheet_tour_parsed_total_desc),
-            icon = PosIcons.Receipt,
+            icon = PosIcons.ReceiptIndianRupee,
+            iconTint = primaryTint,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2749,6 +2960,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_parsed_s3_title),
             description = stringResource(R.string.sheet_tour_parsed_s3_desc),
             icon = PosIcons.CircleCheck,
+            iconTint = ext.success,
             cornerRadiusDp = 16.dp,
         ),
     )
@@ -2760,6 +2972,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_settle_s1_title),
             description = stringResource(R.string.sheet_tour_settle_s1_desc),
             icon = PosIcons.Banknote,
+            iconTint = ext.success,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2770,6 +2983,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_settle_s2_desc),
             tip = stringResource(R.string.tutorial_bbs_step1_tip),
             icon = PosIcons.CircleCheck,
+            iconTint = ext.success,
             cornerRadiusDp = 16.dp,
         ),
     )
@@ -2781,6 +2995,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_return_s1_title),
             description = stringResource(R.string.sheet_tour_return_s1_desc),
             icon = PosIcons.RotateCcw,
+            iconTint = ext.warningDark,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2791,6 +3006,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_return_s2_desc),
             tip = stringResource(R.string.tutorial_bbs_step2_tip),
             icon = PosIcons.Banknote,
+            iconTint = ext.success,
             cornerRadiusDp = 16.dp,
         ),
     )
@@ -2802,6 +3018,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_custedit_s1_title),
             description = stringResource(R.string.sheet_tour_custedit_s1_desc),
             icon = PosIcons.UserRound,
+            iconTint = ext.info,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2812,6 +3029,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_custedit_s2_desc),
             tip = stringResource(R.string.tutorial_cs_step1_tip),
             icon = PosIcons.PhoneCall,
+            iconTint = ext.success,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2821,6 +3039,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_custedit_s3_title),
             description = stringResource(R.string.sheet_tour_custedit_s3_desc),
             icon = PosIcons.Users,
+            iconTint = ext.info,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2830,6 +3049,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_custedit_age_title),
             description = stringResource(R.string.sheet_tour_custedit_age_desc),
             icon = PosIcons.Clock,
+            iconTint = ext.warningDark,
             cornerRadiusDp = 16.dp,
         ),
         SpotlightStep(
@@ -2839,6 +3059,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_custedit_save_title),
             description = stringResource(R.string.sheet_tour_custedit_save_desc),
             icon = PosIcons.CircleCheck,
+            iconTint = ext.success,
             cornerRadiusDp = 16.dp,
         ),
     )
@@ -2851,6 +3072,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_custdetail_s1_desc),
             tip = stringResource(R.string.tutorial_cs_step2_tip),
             icon = PosIcons.BookOpen,
+            iconTint = ext.info,
             cornerRadiusDp = 18.dp,
         ),
     )
@@ -2863,6 +3085,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_reminder_s1_desc),
             tip = stringResource(R.string.tutorial_cs_step3_tip),
             icon = PosIcons.MessageSquareText,
+            iconTint = ext.info,
             cornerRadiusDp = 18.dp,
         ),
     )
@@ -2875,6 +3098,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_otp_s1_desc),
             tip = stringResource(R.string.tutorial_cs_step4_tip),
             icon = PosIcons.ShieldCheck,
+            iconTint = ext.success,
             cornerRadiusDp = 18.dp,
         ),
     )
@@ -2886,6 +3110,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_hisaab_total_title),
             description = stringResource(R.string.sheet_tour_hisaab_total_desc),
             icon = PosIcons.PieChart,
+            iconTint = ext.success,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2895,6 +3120,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_hisaab_cash_title),
             description = stringResource(R.string.sheet_tour_hisaab_cash_desc),
             icon = PosIcons.Banknote,
+            iconTint = ext.success,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2904,6 +3130,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_hisaab_upi_title),
             description = stringResource(R.string.sheet_tour_hisaab_upi_desc),
             icon = PosIcons.QrCode,
+            iconTint = ext.info,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2913,6 +3140,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_hisaab_credit_title),
             description = stringResource(R.string.sheet_tour_hisaab_credit_desc),
             icon = PosIcons.BookOpen,
+            iconTint = ext.info,
             cornerRadiusDp = 14.dp,
         ),
         SpotlightStep(
@@ -2922,6 +3150,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             title = stringResource(R.string.sheet_tour_hisaab_pending_title),
             description = stringResource(R.string.sheet_tour_hisaab_pending_desc),
             icon = PosIcons.Clock,
+            iconTint = ext.warningDark,
             cornerRadiusDp = 18.dp,
         ),
         SpotlightStep(
@@ -2932,6 +3161,7 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_hisaab_view_all_desc),
             tip = stringResource(R.string.tutorial_hisaab_step2_tip),
             icon = PosIcons.BookText,
+            iconTint = ext.info,
             cornerRadiusDp = 16.dp,
         ),
     )
@@ -2946,9 +3176,11 @@ fun buildSheetSpotlightSteps(sheetId: PosSheetTourId): List<SpotlightStep> = whe
             description = stringResource(R.string.sheet_tour_shop_s1_desc),
             tip = stringResource(R.string.tutorial_ss_step2_tip),
             icon = PosIcons.Package,
+            iconTint = ext.info,
             cornerRadiusDp = 18.dp,
         ),
     )
+}
 }
 
 /**
@@ -2995,7 +3227,12 @@ fun PosSheetInlineHelpCard(
             badge = stringResource(R.string.tutorial_menu_title),
             title = title,
             description = description,
-            icon = Icons.AutoMirrored.Outlined.HelpOutline,
+            icon = {
+                PosGuideIcon(
+                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            },
             isVoiceGuideOn = speaker.autoReadEnabled,
             onToggleVoiceGuide = { speaker.toggleVoiceGuide(context, spokenText) },
             tip = tip,
