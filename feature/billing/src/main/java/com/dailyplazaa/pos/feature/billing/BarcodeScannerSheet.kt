@@ -152,6 +152,7 @@ fun BarcodeScannerSheet(
     var lastDecoded by remember { mutableStateOf<String?>(null) }
     var lastScannedAtMs by remember { mutableStateOf(0L) }
     val scanInFlight = remember { AtomicBoolean(false) }
+    val isDisposed = remember { AtomicBoolean(false) }
 
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val scannerClient = remember { BarcodeScanning.getClient() }
@@ -172,6 +173,7 @@ fun BarcodeScannerSheet(
     // MANDATORY cleanup ported from DailyPlazaa MVP BarcodeScannerSheet.kt
     DisposableEffect(Unit) {
         onDispose {
+            isDisposed.set(true)
             runCatching { boundCamera?.cameraControl?.enableTorch(false) }
             runCatching { activeProvider?.unbindAll() }
             runCatching { scannerClient.close() }
@@ -431,6 +433,7 @@ fun BarcodeScannerSheet(
                             }
                             val cameraProviderFuture = ProcessCameraProvider.getInstance(viewContext)
                             cameraProviderFuture.addListener({
+                                if (isDisposed.get()) return@addListener
                                 runCatching {
                                     val provider = cameraProviderFuture.get()
                                     activeProvider = provider

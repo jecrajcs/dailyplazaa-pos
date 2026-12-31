@@ -49,16 +49,16 @@ data class BillBookUiState(
 ) {
     val allCount: Int get() = allBills.size
     val creditCount: Int get() = allBills.count { it.udhaarAmt > 0 && it.status.name == "ACTIVE" }
-    val cashCount: Int get() = allBills.count { it.mode == PaymentMode.CASH }
-    val upiCount: Int get() = allBills.count { it.mode == PaymentMode.UPI }
+    val cashCount: Int get() = allBills.count { it.cashAmt > 0 && it.status.name == "ACTIVE" }
+    val upiCount: Int get() = allBills.count { it.upiAmt > 0 && it.status.name == "ACTIVE" }
 
     val filteredBills: List<Bill>
         get() {
             val byFilter = when (filter) {
                 BillFilter.ALL -> allBills
-                BillFilter.CREDIT -> allBills.filter { it.udhaarAmt > 0 || it.mode == PaymentMode.CREDIT }
-                BillFilter.CASH -> allBills.filter { it.mode == PaymentMode.CASH || (it.mode == PaymentMode.SPLIT && it.cashAmt > 0) }
-                BillFilter.UPI -> allBills.filter { it.mode == PaymentMode.UPI || (it.mode == PaymentMode.SPLIT && it.upiAmt > 0) }
+                BillFilter.CREDIT -> allBills.filter { it.udhaarAmt > 0 && it.status.name == "ACTIVE" }
+                BillFilter.CASH -> allBills.filter { it.cashAmt > 0 && it.status.name == "ACTIVE" }
+                BillFilter.UPI -> allBills.filter { it.upiAmt > 0 && it.status.name == "ACTIVE" }
             }
             val q = searchQuery.trim().lowercase().removePrefix("#")
             if (q.isEmpty()) return byFilter

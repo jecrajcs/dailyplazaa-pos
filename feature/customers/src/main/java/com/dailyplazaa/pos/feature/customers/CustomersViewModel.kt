@@ -3,6 +3,7 @@ package com.dailyplazaa.pos.feature.customers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dailyplazaa.pos.core.domain.model.Bill
+import com.dailyplazaa.pos.core.domain.model.PaymentTransaction
 import com.dailyplazaa.pos.core.domain.model.BillStatus
 import com.dailyplazaa.pos.core.domain.model.Customer
 import com.dailyplazaa.pos.core.domain.model.PaymentMode
@@ -13,6 +14,7 @@ import com.dailyplazaa.pos.core.domain.ports.ShareExportPort
 import com.dailyplazaa.pos.core.domain.rules.ValidationRules
 import com.dailyplazaa.pos.core.domain.usecase.SettleDueUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,6 +50,14 @@ data class CustomerWithStats(
     val primaryDueBill: Bill?,
 )
 
+data class SettleRequest(
+    val primaryBill: Bill,
+    val orderedBills: List<Bill>,
+    val initialAmount: Int,
+    val isCustomerVerified: Boolean = false,
+    val fromBillDetail: Boolean = false,
+)
+
 data class CustomersUiState(
     val items: List<CustomerWithStats> = emptyList(),
     val filter: CustomerFilter = CustomerFilter.ALL,
@@ -59,7 +69,7 @@ data class CustomersUiState(
     val otpCustomerId: String? = null,
     val otpDispatchedChannel: ReminderChannel? = null,
     val otpErrorKey: OtpErrorKey? = null,
-    val settleTarget: Bill? = null,
+    val settleTarget: SettleRequest? = null,
     val editorCustomer: Customer? = null,
     val showEditorSheet: Boolean = false,
     val editorRequireMobile: Boolean = false,
@@ -108,12 +118,12 @@ sealed interface CustomersIntent {
     data class OpenDetail(val customerId: String?) : CustomersIntent
     data class OpenReminder(val customerId: String?) : CustomersIntent
     data class OpenOtpVerify(val customerId: String?) : CustomersIntent
-    data class OpenSettle(val bill: Bill?) : CustomersIntent
+    data class OpenSettle(val request: SettleRequest?) : CustomersIntent
     data class OpenEditor(val customer: Customer?, val requireMobile: Boolean = false) : CustomersIntent
     data object CloseEditor : CustomersIntent
     data class AddCustomer(val name: String, val phone: String, val role: String, val ageGroup: String) : CustomersIntent
     data class UpdateCustomer(val customer: Customer) : CustomersIntent
-    data class ConfirmSettle(val bill: Bill, val mode: PaymentMode, val amount: Int) : CustomersIntent
+    data class ConfirmSettle(val orderedBills: List<Bill>, val mode: PaymentMode, val amount: Int) : CustomersIntent
     data class SendReminder(
         val customer: Customer,
         val dueBills: List<Bill>,
@@ -222,12 +232,15 @@ class CustomersViewModel @Inject constructor(
         }
     }
 
+    fun observePaymentsForBill(billId: String): Flow<List<PaymentTransaction>> =
+        repository.observePaymentsForBill(billId)
+
     fun onIntent(intent: CustomersIntent) {
         if (isReadOnly && (
                 intent is CustomersIntent.OpenEditor ||
                 intent is CustomersIntent.AddCustomer ||
                 intent is CustomersIntent.UpdateCustomer ||
-                (intent is CustomersIntent.OpenSettle && intent.bill != null) ||
+                (intent is CustomersIntent.OpenSettle && intent.request != null) ||
                 intent is CustomersIntent.ConfirmSettle ||
                 (intent is CustomersIntent.OpenOtpVerify && intent.customerId != null) ||
                 intent is CustomersIntent.SendVerificationOtp ||
@@ -248,7 +261,7 @@ class CustomersViewModel @Inject constructor(
                     it.copy(otpCustomerId = intent.customerId, otpDispatchedChannel = null, otpErrorKey = null)
                 }
             }
-            is CustomersIntent.OpenSettle -> _uiState.update { it.copy(settleTarget = intent.bill) }
+            is CustomersIntent.OpenSettle -> _uiState.update { it.copy(settleTarget = intent.request) }
             is CustomersIntent.OpenEditor -> _uiState.update {
                 it.copy(
                     editorCustomer = intent.customer,
@@ -283,12 +296,20 @@ class CustomersViewModel @Inject constructor(
             }
             is CustomersIntent.ConfirmSettle -> {
                 viewModelScope.launch {
-                    settleDue(
-                        bill = intent.bill,
-                        paymentMode = intent.mode,
-                        paidAmount = intent.amount,
-                        minUnblockPct = _uiState.value.minUnblockPct,
-                    )
+                    var remaining = intent.amount
+                    for (b in intent.orderedBills) {
+                        if (remaining <= 0) break
+                        val payNow = minOf(remaining, b.udhaarAmt)
+                        if (payNow > 0) {
+                            settleDue(
+                                bill = b,
+                                paymentMode = intent.mode,
+                                paidAmount = payNow,
+                                minUnblockPct = _uiState.value.minUnblockPct,
+                            )
+                            remaining -= payNow
+                        }
+                    }
                     _uiState.update { it.copy(settleTarget = null) }
                     _effects.emit(CustomersEffect.DueSettled(intent.amount))
                 }
@@ -308,7 +329,6 @@ class CustomersViewModel @Inject constructor(
                     if (launched) {
                         val now = System.currentTimeMillis()
                         intent.dueBills
-                            .filter { it.isOverdue(now) }
                             .forEach { bill ->
                                 repository.logReminder(
                                     billId = bill.billId,

@@ -155,6 +155,21 @@ class RoomPosRepositoryAdapter @Inject constructor(
 
     override fun observeBills(): Flow<List<Bill>> = billsFlow
 
+    override fun observePaymentsForBill(billId: String): Flow<List<PaymentTransaction>> =
+        ledgerDao.observePaymentsForBill(billId).map { list ->
+            list.map { e ->
+                PaymentTransaction(
+                    paymentId = e.paymentId,
+                    billId = e.billId,
+                    customerId = e.customerId,
+                    mode = e.mode,
+                    direction = runCatching { PaymentDirection.valueOf(e.direction) }.getOrDefault(PaymentDirection.PAYMENT),
+                    amount = e.amount,
+                    createdAt = e.createdAt,
+                )
+            }
+        }
+
     private fun assembleBills(
         bills: List<BillEntity>,
         items: List<BillItemEntity>,

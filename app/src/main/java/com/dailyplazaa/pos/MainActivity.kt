@@ -664,6 +664,7 @@ private fun DailyPlazaPosApp(
     var showHisaabSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(currentRoute) {
+        snackbarHostState.currentSnackbarData?.dismiss()
         settingsVm.setDebugSummaryActive(currentRoute == AppRoute.SETTINGS)
     }
     LaunchedEffect(showHisaabSheet) {
@@ -1178,6 +1179,7 @@ private fun DailyPlazaPosApp(
                         AppRoute.BILL_BOOK -> BillBookScreen(
                             state = billBookState,
                             onIntent = billBookVm::onIntent,
+                            verifiedCustomerIds = customersState.items.filter { it.customer.isVerified }.map { it.customer.customerId }.toSet(),
                             onOpenTutorials = if (helpGuidesEnabled) ({
                                 activeTutorialAutoMode = false
                                 activeTutorialTour = if (billBookState.allBills.isEmpty()) {
@@ -1199,6 +1201,7 @@ private fun DailyPlazaPosApp(
                         AppRoute.CUSTOMERS -> CustomersScreen(
                             state = customersState,
                             onIntent = customersVm::onIntent,
+                            observeBillPayments = customersVm::observePaymentsForBill,
                             onStartBillForCustomer = { cust ->
                                 billingVm.onIntent(BillingIntent.SelectCustomer(cust))
                                 selectedTab = PosTab.BILL
@@ -1599,7 +1602,7 @@ private fun DailyPlazaPosApp(
                                 photoFile,
                             )
                             pendingCameraUri = uri
-                            takePictureLauncher.launch(uri)
+                            runCatching { takePictureLauncher.launch(uri) }
                         }
                     },
                     shape = RoundedCornerShape(DailyPlazaRadii.xl),

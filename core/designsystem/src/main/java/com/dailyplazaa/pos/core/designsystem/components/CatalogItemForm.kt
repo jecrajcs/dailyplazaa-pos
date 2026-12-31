@@ -1,7 +1,11 @@
 package com.dailyplazaa.pos.core.designsystem.components
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -242,6 +246,36 @@ fun CatalogItemForm(
         }
     }
 
+    val launchCameraSafely: () -> Unit = {
+        runCatching {
+            cameraLauncher.launch(null)
+        }.onFailure {
+            Toast.makeText(context, "Camera open nahi ho paaya", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchCameraSafely()
+        } else {
+            Toast.makeText(context, "Photo lene ke liye Camera permission zaroori hai", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val openCamera: () -> Unit = {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            launchCameraSafely()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
     val rateValue = draft.rate.toDoubleOrNull() ?: 0.0
     val safeQty = draft.qty.coerceAtLeast(1)
     val canSubmit = draft.name.trim().isNotEmpty() && rateValue > 0.0
@@ -275,7 +309,7 @@ fun CatalogItemForm(
                     modifier = Modifier
                         .size(60.dp)
                         .clip(RoundedCornerShape(DailyPlazaRadii.xl))
-                        .clickable { cameraLauncher.launch(null) },
+                        .clickable { openCamera() },
                     contentAlignment = Alignment.Center,
                 ) {
                     ProductThumbnail(
@@ -290,7 +324,7 @@ fun CatalogItemForm(
                 }
                 if (!draft.hasPhoto) {
                     Surface(
-                        onClick = { cameraLauncher.launch(null) },
+                        onClick = { openCamera() },
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
                         border = BorderStroke(1.5.dp, Color.White),

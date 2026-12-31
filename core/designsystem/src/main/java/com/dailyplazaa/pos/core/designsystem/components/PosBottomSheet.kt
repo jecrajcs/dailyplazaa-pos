@@ -48,7 +48,9 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -428,6 +430,7 @@ fun PosSheetScaffold(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    titleContent: (@Composable () -> Unit)? = null,
     subtitleContent: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
@@ -461,16 +464,20 @@ fun PosSheetScaffold(
                     .then(if (hasSubtitle) Modifier.padding(top = 2.dp) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (titleContent != null) {
+                    titleContent()
+                } else {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (subtitleContent != null) {
                     subtitleContent()
                 } else if (!subtitle.isNullOrBlank()) {
@@ -531,6 +538,7 @@ fun PosSheetActionIcon(
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     containerColor: Color = Color.Transparent,
     rippleColor: Color = Color.Unspecified,
+    iconSize: Dp = 20.dp,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Box(
@@ -549,7 +557,7 @@ fun PosSheetActionIcon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
@@ -568,4 +576,38 @@ fun PosSheetQuietCloseButton(
         onClick = onClick,
         modifier = modifier,
     )
+}
+
+@Composable
+fun PosCustomerName(
+    name: String,
+    isVerified: Boolean,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    iconSize: Dp = 15.dp,
+) {
+    val ext = MaterialTheme.extendedColors
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = name,
+            style = style,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (isVerified) {
+            Icon(
+                imageVector = PosIcons.BadgeCheck,
+                contentDescription = stringResource(DesignR.string.customer_verified_badge),
+                tint = ext.info,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
 }

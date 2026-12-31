@@ -17,6 +17,7 @@ import com.dailyplazaa.pos.core.domain.model.TableRowCounts
 import com.dailyplazaa.pos.core.domain.model.TopSellingItem
 import com.dailyplazaa.pos.core.domain.model.UncataloguedSoldItem
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 interface PosRepositoryPort {
     fun observeShop(): Flow<Shop>
@@ -32,6 +33,7 @@ interface PosRepositoryPort {
     suspend fun getCustomerOverdueReminderCount(customerId: String): Int
 
     fun observeBills(): Flow<List<Bill>>
+    fun observePaymentsForBill(billId: String): Flow<List<PaymentTransaction>> = emptyFlow()
     fun observeFinancialSummary(nowEpoch: Long): Flow<FinancialSummary>
     fun observeTableRowCounts(): Flow<TableRowCounts>
     fun observeTopSellingItems(limit: Int = 3): Flow<List<TopSellingItem>>

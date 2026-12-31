@@ -1,6 +1,7 @@
 package com.dailyplazaa.pos.core.designsystem.components
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.ArrowRight
 import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.Ban
@@ -44,6 +45,7 @@ import com.composables.icons.lucide.UserRound
 import com.composables.icons.lucide.Users
 import com.composables.icons.lucide.Wrench
 import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.ChevronUp
 import com.composables.icons.lucide.CircleCheck
 import com.composables.icons.lucide.X
@@ -80,6 +82,7 @@ object PosIcons {
     val Camera: ImageVector get() = Lucide.Camera
     val MapPin: ImageVector get() = Lucide.MapPin
     val Search: ImageVector get() = Lucide.Search
+    val ArrowLeft: ImageVector get() = Lucide.ArrowLeft
     val ArrowRight: ImageVector get() = Lucide.ArrowRight
     val Bell: ImageVector get() = Lucide.Bell
     val Pencil: ImageVector get() = Lucide.Pencil
@@ -98,6 +101,7 @@ object PosIcons {
     val X: ImageVector get() = Lucide.X
     val CircleCheck: ImageVector get() = Lucide.CircleCheck
     val ChevronDown: ImageVector get() = Lucide.ChevronDown
+    val ChevronRight: ImageVector get() = Lucide.ChevronRight
     val ChevronUp: ImageVector get() = Lucide.ChevronUp
     val Trash2: ImageVector get() = Lucide.Trash2
 }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import com.dailyplazaa.pos.core.designsystem.components.PosEmptyState
 import com.dailyplazaa.pos.core.designsystem.components.PosFilterChip
 import com.dailyplazaa.pos.core.designsystem.components.PosFilterChipTone
+import com.dailyplazaa.pos.core.designsystem.components.PosDateFormat
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.ProductThumbnail
 import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
@@ -96,6 +97,9 @@ import com.dailyplazaa.pos.core.designsystem.components.buildSheetSpotlightSteps
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetQuietCloseButton
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetHeaderIcon
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetScaffold
+import com.dailyplazaa.pos.core.designsystem.components.PosSheetActionIcon
+import com.dailyplazaa.pos.core.designsystem.components.PosCustomerName
+import androidx.compose.ui.text.style.TextAlign
 import com.dailyplazaa.pos.core.designsystem.components.PosQuantityStepper
 import com.dailyplazaa.pos.core.designsystem.components.PosTestTags
 import com.dailyplazaa.pos.core.designsystem.theme.DailyPlazaRadii
@@ -231,6 +235,7 @@ fun BillBookScreen(
     showTopFilterHeader: Boolean = true,
     isReadOnly: Boolean = false,
     onReadOnlyBlocked: (String) -> Unit = {},
+    verifiedCustomerIds: Set<String> = emptySet(),
 ) {
     val ext = MaterialTheme.extendedColors
     val actionSettleDue = stringResource(DesignR.string.read_only_action_settle_due)
@@ -433,6 +438,8 @@ fun BillBookScreen(
                 itemsIndexed(state.filteredBills, key = { _, it -> it.billId }) { index, bill ->
                     BillCard(
                         bill = bill,
+                        isCustomerVerified = bill.customerId != null && bill.customerId in verifiedCustomerIds,
+
                         expanded = state.expandedBillId == bill.billId,
                         nowEpoch = nowEpoch,
                         minUnblockPct = state.minUnblockPct,
@@ -515,6 +522,7 @@ private fun BillCard(
     onShare: (String) -> Unit,
     onReturn: () -> Unit,
     onVoid: () -> Unit,
+    isCustomerVerified: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val ext = MaterialTheme.extendedColors
@@ -522,13 +530,25 @@ private fun BillCard(
     val isOverdue = bill.isOverdue(nowEpoch)
     val activeLocale = LocalContext.current.resources.configuration.locales[0] ?: Locale.getDefault()
     val timeLabel = remember(bill.createdAt, activeLocale) {
-        val pattern = if (activeLocale.language.equals("hi", ignoreCase = true)) "dd MMMM, h:mm a" else "dd MMM, h:mm a"
-        SimpleDateFormat(pattern, activeLocale).format(Date(bill.createdAt)).lowercase(activeLocale)
+        PosDateFormat.formatTransactionDate(
+            epochMs = bill.createdAt,
+            locale = activeLocale,
+            includeTime = true,
+            lowercaseMeridiem = true,
+        )
     }
     val customerLabel = bill.customerName ?: stringResource(DesignR.string.walk_in_customer)
     val reminderMsg = stringResource(DesignR.string.reminder_message_template, customerLabel, bill.billNo, bill.udhaarAmt, shopName)
-    val shareItems = bill.items.joinToString("\n") { "- ${it.itemName} ×${it.qty} = ₹${it.lineTotal}" }
-    val shareText = stringResource(DesignR.string.share_bill_template, bill.billNo, shopName, shareItems, bill.netTotal, bill.mode.name)
+    val shareItems = bill.items.joinToString("\n") { "${it.itemName} ×${it.qty} ₹${it.lineTotal}" }
+    val sharePaidAmt = bill.cashAmt + bill.upiAmt
+    val shareStatus = when {
+        bill.udhaarAmt > 0 && sharePaidAmt > 0 -> "${stringResource(DesignR.string.bill_paid_label)} ₹$sharePaidAmt • ${stringResource(DesignR.string.bill_due_status_only)} ₹${bill.udhaarAmt}"
+        bill.udhaarAmt > 0 -> stringResource(DesignR.string.bill_due_status_only)
+        bill.cashAmt > 0 && bill.upiAmt > 0 -> stringResource(DesignR.string.bill_paid_mode_mixed)
+        bill.upiAmt > 0 -> stringResource(DesignR.string.bill_paid_mode_upi)
+        else -> stringResource(DesignR.string.bill_paid_mode_cash)
+    }
+    val shareText = stringResource(DesignR.string.share_bill_template, bill.billNo, shopName, shareItems, bill.netTotal, shareStatus)
 
     val cashWord = stringResource(DesignR.string.pay_cash)
     val upiWord = stringResource(DesignR.string.pay_upi)
@@ -539,17 +559,21 @@ private fun BillCard(
         if (bill.udhaarAmt > 0) add("$creditWord ₹${bill.udhaarAmt}")
     }.joinToString(" + ").ifBlank { stringResource(DesignR.string.pay_split) }
 
-    val (modeBg, modeBorder, modeFg) = when (bill.mode) {
-        PaymentMode.CASH -> Triple(ext.successContainer, ext.successBorder, ext.successDark)
-        PaymentMode.UPI -> Triple(ext.infoContainer, ext.info.copy(alpha = 0.35f), ext.info)
-        PaymentMode.CREDIT -> Triple(MaterialTheme.colorScheme.errorContainer, ext.errorBorder, ext.errorDark)
-        PaymentMode.SPLIT -> Triple(ext.warningContainer, ext.warningBorder, ext.warningDark)
+    val isLivePaidCashOnly = bill.udhaarAmt == 0 && bill.cashAmt > 0 && bill.upiAmt == 0
+    val isLivePaidUpiOnly = bill.udhaarAmt == 0 && bill.upiAmt > 0 && bill.cashAmt == 0
+    val isLivePaidMixed = bill.udhaarAmt == 0 && bill.cashAmt > 0 && bill.upiAmt > 0
+    val isLivePureCredit = bill.udhaarAmt > 0 && bill.cashAmt == 0 && bill.upiAmt == 0
+    val (modeBg, modeBorder, modeFg) = when {
+        isLivePureCredit -> Triple(MaterialTheme.colorScheme.errorContainer, ext.errorBorder, ext.errorDark)
+        bill.udhaarAmt > 0 -> Triple(ext.warningContainer, ext.warningBorder, ext.warningDark)
+        isLivePaidUpiOnly -> Triple(ext.infoContainer, ext.info.copy(alpha = 0.35f), ext.info)
+        else -> Triple(ext.successContainer, ext.successBorder, ext.successDark)
     }
-    val modeLabel = when (bill.mode) {
-        PaymentMode.CASH -> cashWord
-        PaymentMode.UPI -> upiWord
-        PaymentMode.CREDIT -> creditWord
-        PaymentMode.SPLIT -> splitBreakdown
+    val modeLabel = when {
+        isLivePureCredit -> creditWord
+        isLivePaidCashOnly -> cashWord
+        isLivePaidUpiOnly -> upiWord
+        else -> splitBreakdown
     }
     val totalPieces = bill.items.sumOf { it.qty }
 
@@ -585,35 +609,51 @@ private fun BillCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
                         modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(DailyPlazaRadii.md),
-                            color = Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Surface(
+                                shape = RoundedCornerShape(DailyPlazaRadii.sm),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                            ) {
+                                Text(
+                                    text = "#${bill.billNo}",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = 12.sp,
+                                        lineHeight = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                    ),
+                                    color = ext.onSurfaceStrong,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(start = 7.dp, end = 7.dp, top = 4.dp, bottom = 2.dp),
+                                )
+                            }
                             Text(
-                                text = "#${bill.billNo}",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                text = "• $timeLabel",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
                                 ),
-                                color = ext.onSurfaceStrong,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text(
-                            text = customerLabel,
+                        PosCustomerName(
+                            name = customerLabel,
+                            isVerified = isCustomerVerified,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            iconSize = 15.dp,
                         )
                     }
                     val hasPendingUdhaar = bill.udhaarAmt > 0 && !isCancelled
@@ -687,16 +727,18 @@ private fun BillCard(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
-                        Text(
-                            text = if (dueBadgeText != null) "$timeLabel • $dueBadgeText" else timeLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 12.sp,
-                                fontWeight = if (isOverdue) FontWeight.Bold else FontWeight.Medium,
-                            ),
-                            color = if (isOverdue) ext.errorDark else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (hasPendingUdhaar && dueBadgeText != null) {
+                            Text(
+                                text = dueBadgeText,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isOverdue) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (isOverdue) ext.errorDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     if (hasPendingUdhaar) {
                         val remBg = when {
@@ -1061,16 +1103,23 @@ fun SettleDueDialog(
     minUnblockPct: Int,
     onConfirm: (PaymentMode, Int) -> Unit,
     onDismiss: () -> Unit,
+    dueBills: List<Bill> = listOf(bill),
+    initialAmount: Int = bill.udhaarAmt,
+    isCustomerVerified: Boolean = false,
+    showBackLeading: Boolean = false,
 ) {
     val ext = MaterialTheme.extendedColors
     var mode by rememberSaveable(bill.billId) { mutableStateOf(PaymentMode.CASH) }
-    var amountInput by rememberSaveable(bill.billId) { mutableStateOf(bill.udhaarAmt.toString()) }
+    val effectiveBills = if (dueBills.isEmpty()) listOf(bill) else dueBills
+    val maxDue = effectiveBills.sumOf { it.udhaarAmt }.coerceAtLeast(bill.udhaarAmt)
+    val isMulti = effectiveBills.size > 1
+    var amountInput by rememberSaveable(bill.billId, initialAmount, maxDue) { mutableStateOf(initialAmount.coerceIn(1, maxDue).toString()) }
     val rawAmount = amountInput.toIntOrNull() ?: 0
-    val validAmt = rawAmount in 1..bill.udhaarAmt
-    val isFull = rawAmount == bill.udhaarAmt
-    val pctNow = if (bill.udhaarAmt > 0) ((rawAmount.toDouble() / bill.udhaarAmt) * 100.0).toInt().coerceIn(0, 100) else 0
-    val remAfter = (bill.udhaarAmt - rawAmount).coerceAtLeast(0)
-    val minRequired = PricingRules.minUnblockAmount(bill.udhaarAmt, minUnblockPct)
+    val validAmt = rawAmount in 1..maxDue
+    val isFull = rawAmount == maxDue
+    val pctNow = if (maxDue > 0) ((rawAmount.toDouble() / maxDue) * 100.0).toInt().coerceIn(0, 100) else 0
+    val remAfter = (maxDue - rawAmount).coerceAtLeast(0)
+    val minRequired = PricingRules.minUnblockAmount(maxDue, minUnblockPct)
     val unlocks = validAmt && rawAmount >= minRequired
     val customerLabel = bill.customerName ?: stringResource(DesignR.string.walk_in_customer)
 
@@ -1083,26 +1132,44 @@ fun SettleDueDialog(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(DesignR.string.settle_due_subtitle, customerLabel, bill.billNo),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                    PosCustomerName(
+                        name = customerLabel,
+                        isVerified = isCustomerVerified,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        iconSize = 13.dp,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Text(
-                        text = "₹${bill.udhaarAmt}",
+                        text = if (isMulti) stringResource(DesignR.string.settle_total_due_prefix) else "• #${bill.billNo} •",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        softWrap = false,
+                    )
+                    Text(
+                        text = "₹$maxDue",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                         color = ext.errorDark,
                         softWrap = false,
                     )
                 }
             },
-            leading = { PosSheetHeaderIcon(icon = PosIcons.ReceiptIndianRupee) },
+            leading = {
+                if (showBackLeading) {
+                    PosSheetActionIcon(
+                        icon = PosIcons.ArrowLeft,
+                        contentDescription = stringResource(DesignR.string.close),
+                        onClick = onDismiss,
+                    )
+                } else {
+                    PosSheetHeaderIcon(icon = PosIcons.ReceiptIndianRupee)
+                }
+            },
             trailing = {
                 PosSheetHelpButton(expanded = showSheetHelp, onToggle = { showSheetHelp = !showSheetHelp })
-                PosSheetQuietCloseButton(onClick = onDismiss)
+                if (!showBackLeading) {
+                    PosSheetQuietCloseButton(onClick = onDismiss)
+                }
             },
             contentSpacing = 14.dp,
         ) {
@@ -1123,7 +1190,7 @@ fun SettleDueDialog(
             ) {
                 listOf(PaymentMode.CASH, PaymentMode.UPI).forEach { opt ->
                     val active = mode == opt
-                    val activeColor = if (opt == PaymentMode.CASH) ext.success else MaterialTheme.colorScheme.primary
+                    val activeColor = if (opt == PaymentMode.CASH) ext.success else ext.info
                     Surface(
                         onClick = { mode = opt },
                         shape = RoundedCornerShape(DailyPlazaRadii.xl),
@@ -1165,33 +1232,16 @@ fun SettleDueDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.spotlightTarget(PosSpotlightIds.SHEET_SETTLE_AMOUNT),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(DesignR.string.settle_amount_label),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = ext.onSurfaceStrong,
-                    )
-                    if (validAmt) {
-                        Text(
-                            text = if (isFull) {
-                                stringResource(DesignR.string.settle_full_tag, pctNow)
-                            } else {
-                                stringResource(DesignR.string.settle_partial_tag, pctNow)
-                            },
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                val pctLabel = when {
+                    !validAmt -> ""
+                    isFull -> stringResource(DesignR.string.settle_full_tag, pctNow)
+                    else -> stringResource(DesignR.string.settle_partial_tag, pctNow)
                 }
                 PosOutlinedTextField(
                     value = amountInput,
                     onValueChange = { amountInput = it.filter { c -> c.isDigit() } },
                     label = stringResource(DesignR.string.settle_amount_hint),
-                    placeholder = "≤₹${bill.udhaarAmt}",
+                    placeholder = "≤₹$maxDue",
                     prefix = {
                         Text(
                             text = "₹ ",
@@ -1199,22 +1249,58 @@ fun SettleDueDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     },
+                    trailingIcon = if (pctLabel.isNotEmpty()) {
+                        {
+                            Text(
+                                text = pctLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        }
+                    } else null,
                     isError = amountInput.isNotEmpty() && !validAmt,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.ExtraBold),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                val quickOptions: List<Pair<Int, String>> = if (isMulti && initialAmount < maxDue) {
+                    val halfBill = ceil(initialAmount * 0.5).toInt().coerceAtLeast(1)
+                    buildList {
+                        if (halfBill < initialAmount) add(halfBill to "₹$halfBill")
+                        add(initialAmount to "#${bill.billNo}")
+                        add(maxDue to stringResource(DesignR.string.settle_full))
+                    }
+                } else {
+                    val step = when {
+                        maxDue >= 1000 -> 250
+                        maxDue >= 500 -> 100
+                        maxDue >= 100 -> 50
+                        else -> 10
+                    }
+                    buildList {
+                        val c1 = step
+                        val c2 = step * 2
+                        if (c1 in 1 until maxDue) add(c1 to "₹$c1")
+                        if (c2 in (c1 + 1) until maxDue) add(c2 to "₹$c2")
+                        if (isEmpty() && maxDue > 1) {
+                            val mid = ((maxDue / 2) / 5) * 5
+                            if (mid in 1 until maxDue) add(mid to "₹$mid")
+                        }
+                        add(maxDue to stringResource(DesignR.string.settle_full))
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(20, 30, 50, 100).forEach { pct ->
-                        val valAmt = if (pct == 100) bill.udhaarAmt else ceil(bill.udhaarAmt * pct / 100.0).toInt().coerceAtLeast(1)
+                    quickOptions.forEach { (valAmt, label) ->
                         val isSelected = rawAmount == valAmt
                         Surface(
                             onClick = { amountInput = valAmt.toString() },
                             shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFFF8FAFC),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             border = BorderStroke(
-                                1.dp,
-                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -1222,12 +1308,13 @@ fun SettleDueDialog(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = if (pct == 100) stringResource(DesignR.string.settle_full) else "$pct%",
+                                    text = label,
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                     ),
-                                    color = if (isSelected) Color.White else ext.onSurfaceStrong,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else ext.onSurfaceStrong,
+                                    maxLines = 1,
                                 )
                             }
                         }
@@ -1245,18 +1332,17 @@ fun SettleDueDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = stringResource(DesignR.string.settle_invalid_amount, bill.udhaarAmt),
+                            text = stringResource(DesignR.string.settle_invalid_amount, maxDue),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = ext.errorDark,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         )
                     }
                 }
-                bill.isReminderBlocked -> {
+                effectiveBills.any { it.isReminderBlocked } -> {
                     Surface(
-                        shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                        color = if (unlocks) ext.successContainer else ext.warningContainer,
-                        border = BorderStroke(1.dp, if (unlocks) ext.successBorder else ext.warningBorder),
+                        shape = RoundedCornerShape(DailyPlazaRadii.lg),
+                        color = if (unlocks) ext.successContainer.copy(alpha = 0.6f) else ext.warningContainer.copy(alpha = 0.75f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -1267,11 +1353,11 @@ fun SettleDueDialog(
                             },
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = if (unlocks) ext.successDark else ext.warningDark,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
                 }
-                !isFull -> {
+                false -> {
                     Surface(
                         shape = RoundedCornerShape(DailyPlazaRadii.xl),
                         color = MaterialTheme.colorScheme.primaryContainer,
@@ -1288,73 +1374,118 @@ fun SettleDueDialog(
                 }
             }
 
+            if (validAmt) {
+                val allocations = buildList {
+                    var rem = rawAmount
+                    for (b in effectiveBills) {
+                        if (rem <= 0) break
+                        val applied = minOf(rem, b.udhaarAmt)
+                        if (applied > 0) {
+                            add(Triple(b.billNo, applied, (b.udhaarAmt - applied).coerceAtLeast(0)))
+                            rem -= applied
+                        }
+                    }
+                }
+                if (allocations.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(DesignR.string.settle_col_bill),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = ext.onSurfaceMuted,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.settle_col_applied),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = ext.onSurfaceMuted,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.settle_col_left),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = ext.onSurfaceMuted,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        allocations.forEach { (billNo, applied, left) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "#$billNo",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "₹$applied",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "₹$left",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = if (left == 0) ext.successDark else ext.warningDark,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Action Buttons: Rose Cancel (with X icon) + Confirm ₹Amount (with leading CircleCheck icon)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(top = 2.dp),
+            Button(
+                onClick = { if (validAmt) onConfirm(mode, rawAmount) },
+                enabled = validAmt,
+                shape = RoundedCornerShape(DailyPlazaRadii.xl),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (mode == PaymentMode.CASH) ext.success else ext.info,
+                    contentColor = Color.White,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .padding(top = 2.dp),
             ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                    border = BorderStroke(1.dp, ext.errorBorderStrong),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = ext.errorDark,
-                    ),
+                Icon(
+                    imageVector = PosIcons.CircleCheck,
+                    contentDescription = null,
+                    tint = Color.White,
                     modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Icon(
-                        imageVector = PosIcons.X,
-                        contentDescription = null,
-                        tint = ext.errorDark,
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(DesignR.string.cancel),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        maxLines = 1,
-                    )
-                }
-                Button(
-                    onClick = { if (validAmt) onConfirm(mode, rawAmount) },
-                    enabled = validAmt,
-                    shape = RoundedCornerShape(DailyPlazaRadii.xl),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (mode == PaymentMode.CASH) ext.success else MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White,
+                        .padding(end = 6.dp)
+                        .size(18.dp),
+                )
+                Text(
+                    text = if (validAmt) {
+                        stringResource(DesignR.string.settle_confirm_amount, rawAmount)
+                    } else {
+                        stringResource(DesignR.string.settle_confirm)
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
                     ),
-                    modifier = Modifier
-                        .weight(1.25f)
-                        .defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Icon(
-                        imageVector = PosIcons.CircleCheck,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .size(18.dp),
-                    )
-                    Text(
-                        text = if (validAmt) {
-                            stringResource(DesignR.string.settle_confirm_amount, rawAmount)
-                        } else {
-                            stringResource(DesignR.string.settle_confirm)
-                        },
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        maxLines = 1,
-                    )
-                }
+                    maxLines = 1,
+                )
             }
         }
     }

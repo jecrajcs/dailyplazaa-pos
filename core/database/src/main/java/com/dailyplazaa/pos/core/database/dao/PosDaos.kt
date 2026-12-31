@@ -224,6 +224,9 @@ interface PaymentLedgerDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(payment: PaymentTransactionEntity)
 
+    @Query("SELECT * FROM payment_transactions WHERE bill_id = :billId AND direction = 'PAYMENT' ORDER BY created_at ASC")
+    fun observePaymentsForBill(billId: String): Flow<List<PaymentTransactionEntity>>
+
     @Query(
         """
         SELECT COALESCE(SUM(CASE WHEN pt.direction = 'REFUND' THEN -pt.amount ELSE pt.amount END), 0)

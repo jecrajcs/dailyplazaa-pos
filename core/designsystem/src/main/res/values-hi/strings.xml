@@ -161,7 +161,9 @@
     <string name="bill_discount_line">छूट</string>
     <string name="bill_returned_line">वापसी</string>
     <string name="reminder_message_template">नमस्ते %1$s जी, %4$s पर आपका बिल #%2$d का ₹%3$d बकाया है। कृपया भुगतान करने की कृपा करें। धन्यवाद!</string>
-    <string name="share_bill_template">बिल #%1$d • %2$s\nआइटम्स:\n%3$s\nकुल: ₹%4$d (%5$s)</string>
+    <string name="share_bill_template">#%1$d • %2$s
+%3$s
+कुल ₹%4$d (%5$s)</string>
     <string name="no_phone_available">इस ग्राहक का मोबाइल नंबर सेव नहीं है</string>
     <string name="app_not_available">आवश्यक ऐप इस फ़ोन में उपलब्ध नहीं है</string>
 
@@ -1403,4 +1405,20 @@
     <string name="billbook_search_hint">बिल #, ग्राहक या आइटम खोजें…</string>
     <string name="billbook_new_bill_short">नया बिल</string>
     <string name="billbook_new_bill_cta">नया बिल बनाएँ</string>
+    <string name="settle_col_bill">बिल</string>
+    <string name="settle_col_applied">जमा होगा</string>
+    <string name="settle_col_left">बचेगा</string>
+    <string name="bill_detail_title">बिल #%1$d</string>
+    <string name="bill_total_mrp">कुल एमआरपी</string>
+    <string name="bill_total_savings">कुल बचत</string>
+    <string name="bill_saved_inline">₹%1$d बचत</string>
+    <string name="bill_due_pill">उधार बाकी • ₹%1$d</string>
+    <string name="settle_total_due_prefix">• कुल बकाया</string>
+    <string name="customers_action_send_offer">ऑफ़र भेजें</string>
+    <string name="bill_due_status_only">उधार बाकी</string>
+    <string name="bill_paid_label">जमा</string>
+    <string name="bill_total_label">कुल</string>
+    <string name="bill_paid_mode_cash">जमा • नकद</string>
+    <string name="bill_paid_mode_upi">जमा • UPI</string>
+    <string name="bill_paid_mode_mixed">जमा • नकद + UPI</string>
 </resources>

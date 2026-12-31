@@ -161,7 +161,9 @@
     <string name="bill_discount_line">Discount</string>
     <string name="bill_returned_line">Returned</string>
     <string name="reminder_message_template">Namaste %1$s, your pending bill #%2$d amount is ₹%3$d at %4$s. Kindly arrange payment. Thank you!</string>
-    <string name="share_bill_template">Bill #%1$d • %2$s\nItems:\n%3$s\nTotal: ₹%4$d (%5$s)</string>
+    <string name="share_bill_template">#%1$d • %2$s
+%3$s
+Total ₹%4$d (%5$s)</string>
     <string name="no_phone_available">No phone number saved for this customer</string>
     <string name="app_not_available">Required app is not installed on this device</string>
 
@@ -1403,4 +1405,20 @@ Please settle at your earliest convenience. Thank you!</string>
     <string name="billbook_search_hint">Search bill #, customer, item…</string>
     <string name="billbook_new_bill_short">New Bill</string>
     <string name="billbook_new_bill_cta">Create New Bill</string>
+    <string name="settle_col_bill">Bill</string>
+    <string name="settle_col_applied">Applied</string>
+    <string name="settle_col_left">Left</string>
+    <string name="bill_detail_title">Bill #%1$d</string>
+    <string name="bill_total_mrp">Total MRP</string>
+    <string name="bill_total_savings">Total Savings</string>
+    <string name="bill_saved_inline">Saved ₹%1$d</string>
+    <string name="bill_due_pill">Due • ₹%1$d</string>
+    <string name="settle_total_due_prefix">• Total due</string>
+    <string name="customers_action_send_offer">Send Offer</string>
+    <string name="bill_due_status_only">Due</string>
+    <string name="bill_paid_label">Paid</string>
+    <string name="bill_total_label">Total</string>
+    <string name="bill_paid_mode_cash">Paid • Cash</string>
+    <string name="bill_paid_mode_upi">Paid • UPI</string>
+    <string name="bill_paid_mode_mixed">Paid • Cash + UPI</string>
 </resources>

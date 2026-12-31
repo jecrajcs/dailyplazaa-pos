@@ -721,18 +721,6 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
         )
         PosTutorialTourId.CUSTOMERS_BASIC_JOURNEY -> listOf(
             SpotlightStep(
-                id = "cust_step_kpi",
-                targetKey = PosSpotlightIds.CUSTOMERS_KPI_ROW,
-                badge = stringResource(R.string.tutorial_cust_step1_badge),
-                title = stringResource(R.string.tutorial_cust_step1_title),
-                description = stringResource(R.string.tutorial_cust_step1_desc),
-                tip = stringResource(R.string.tutorial_cust_step1_tip),
-                icon = PosIcons.Users,
-                iconTint = ext.info,
-                cornerRadiusDp = 16.dp,
-                paddingDp = 4.dp,
-            ),
-            SpotlightStep(
                 id = "cust_step_search_add",
                 targetKey = PosSpotlightIds.CUSTOMERS_SEARCH_ADD_ROW,
                 extraTargetKeys = listOf(PosSpotlightIds.CUSTOMERS_EMPTY_ADD_BTN),
@@ -755,6 +743,18 @@ fun buildBillingTutorialSteps(tourId: PosTutorialTourId): List<SpotlightStep> {
                 icon = PosIcons.Clock,
                 iconTint = ext.warningDark,
                 cornerRadiusDp = 14.dp,
+                paddingDp = 4.dp,
+            ),
+            SpotlightStep(
+                id = "cust_step_kpi",
+                targetKey = PosSpotlightIds.CUSTOMERS_KPI_ROW,
+                badge = stringResource(R.string.tutorial_cust_step1_badge),
+                title = stringResource(R.string.tutorial_cust_step1_title),
+                description = stringResource(R.string.tutorial_cust_step1_desc),
+                tip = stringResource(R.string.tutorial_cust_step1_tip),
+                icon = PosIcons.Users,
+                iconTint = ext.info,
+                cornerRadiusDp = 16.dp,
                 paddingDp = 4.dp,
             ),
             SpotlightStep(

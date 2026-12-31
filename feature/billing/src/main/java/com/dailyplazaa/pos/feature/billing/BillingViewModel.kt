@@ -639,6 +639,12 @@ class BillingViewModel @Inject constructor(
                         }
                         return
                     }
+                    if (state.blockedCustomerIds.contains(cust.customerId)) {
+                        viewModelScope.launch {
+                            _effects.emit(BillingEffect.ShowCustomerBlocked(cust.name))
+                        }
+                        return
+                    }
                 }
                 persistBill(PaymentMode.SPLIT, intent.draft)
             }

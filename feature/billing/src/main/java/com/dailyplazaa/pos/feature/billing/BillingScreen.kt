@@ -48,6 +48,7 @@ import com.dailyplazaa.pos.core.designsystem.components.PosDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -82,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dailyplazaa.pos.core.designsystem.R as DesignR
+import com.dailyplazaa.pos.core.designsystem.components.PosCustomerName
 import com.dailyplazaa.pos.core.designsystem.components.PosIcons
 import com.dailyplazaa.pos.core.designsystem.components.PosOutlinedTextField
 import com.dailyplazaa.pos.core.designsystem.components.PosSheetHelpButton
@@ -200,6 +202,45 @@ fun BillingScreen(
                 isReadOnly = isReadOnly,
                 onReadOnlyBlocked = { onReadOnlyBlocked(actionNewBill) },
             )
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.surfaceVariant)
+        }
+
+        val activeCustomer = state.selectedCustomer
+        if (state.cart.isEmpty() && activeCustomer != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .clickable(
+                        onClick = {
+                            if (isReadOnly) onReadOnlyBlocked(actionSelectCustomer)
+                            else onIntent(BillingIntent.OpenCustomerPicker(true, forCredit = false))
+                        },
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = PosIcons.UserRound,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                PosCustomerName(
+                    name = activeCustomer.name,
+                    isVerified = activeCustomer.isVerified,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.extendedColors.onSurfaceStrong,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = PosIcons.ChevronDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.surfaceVariant)
         }
 
@@ -1280,13 +1321,15 @@ private fun CheckoutDock(
                             .spotlightTarget(PosSpotlightIds.BILLING_PAY_UPI)
                             .testTag(PosTestTags.BILLING_PAY_UPI),
                     )
-                    val hasCust = state.selectedCustomer != null
+                    val selectedCust = state.selectedCustomer
+                    val isCreditBlocked = selectedCust != null && state.blockedCustomerIds.contains(selectedCust.customerId)
+                    val canCredit = selectedCust != null && !isCreditBlocked
                     PayModeButton(
                         label = stringResource(DesignR.string.pay_credit),
                         icon = PosIcons.BookOpen,
-                        containerColor = if (hasCust) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer,
-                        contentColor = if (hasCust) Color.White else ext.errorLight,
-                        border = if (hasCust) null else BorderStroke(1.dp, ext.errorBorder),
+                        containerColor = if (canCredit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer,
+                        contentColor = if (canCredit) Color.White else ext.errorLight,
+                        border = if (canCredit) null else BorderStroke(1.dp, ext.errorBorder),
                         onClick = { onPay(PaymentMode.CREDIT) },
                         modifier = Modifier
                             .weight(1f)

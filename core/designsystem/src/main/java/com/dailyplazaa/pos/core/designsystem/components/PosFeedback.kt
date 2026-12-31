@@ -14,8 +14,15 @@ import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import com.dailyplazaa.pos.core.designsystem.R as DesignR
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.compositionLocalOf
@@ -77,21 +84,44 @@ private fun PosSnackbarCard(data: SnackbarData) {
                 modifier = Modifier.weight(1f),
             )
             data.visuals.actionLabel?.let { label ->
-                TextButton(
-                    onClick = { data.performAction() },
-                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                Surface(
+                    shape = CircleShape,
+                    color = ext.primaryActionLight.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, ext.primaryActionLight.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 36.dp)
+                        .clip(CircleShape)
+                        .clickable { data.performAction() },
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                         color = ext.primaryActionLight,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
+            }
+            IconButton(
+                onClick = { data.dismiss() },
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = PosIcons.X,
+                    contentDescription = stringResource(DesignR.string.close),
+                    tint = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }
 }
 
+private var activeToastRef: java.lang.ref.WeakReference<Toast>? = null
+
 fun showPosToast(context: Context, message: String) {
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    activeToastRef?.get()?.cancel()
+    val toast = Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT)
+    activeToastRef = java.lang.ref.WeakReference(toast)
+    toast.show()
 }
